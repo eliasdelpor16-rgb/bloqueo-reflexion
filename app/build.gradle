@@ -1,0 +1,42 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.bloqueo.reflexion'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.bloqueo.reflexion"
+        minSdk 26
+        targetSdk 34
+        // el número de versión sube solo con cada compilación de GitHub
+        versionCode (project.findProperty('vc') ?: '1').toString().toInteger()
+        versionName "1." + (project.findProperty('vc') ?: '0')
+    }
+
+    // Una firma fija para que cada versión nueva se instale encima de la anterior sin borrar tus datos.
+    signingConfigs {
+        debug {
+            storeFile file('debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
+        release {
+            signingConfig signingConfigs.debug
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}

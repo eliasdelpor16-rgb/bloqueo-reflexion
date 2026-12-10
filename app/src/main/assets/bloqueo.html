@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover,interactive-widget=resizes-content">
+<title>Bloqueo</title>
+<script src="puente.js"></script>
+<style>
+@font-face{font-family:'Jost';font-weight:300;font-style:normal;font-display:swap;src:url('fonts/jost-300.woff2') format('woff2')}
+@font-face{font-family:'Jost';font-weight:400;font-style:normal;font-display:swap;src:url('fonts/jost-400.woff2') format('woff2')}
+@font-face{font-family:'Jost';font-weight:500;font-style:normal;font-display:swap;src:url('fonts/jost-500.woff2') format('woff2')}
+:root{--noche:#0d0c12;--panel:#15131c;--linea:#2a2633;--luna:#ece6da;--tenue:#8d869a;--oro:#d9b26f;--sans:'Jost',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--noche);color:var(--luna);font:400 16px/1.5 var(--sans);overflow:hidden}
+#w{display:flex;flex-direction:column;height:100dvh}
+
+/* escena */
+#escena{position:relative;flex:1;min-height:0;overflow:hidden;background:var(--noche)}
+.slide{position:absolute;inset:0;opacity:0;transition:opacity 1.1s ease}
+.slide.on{opacity:1}
+.fondo{position:absolute;inset:-12%;background-size:cover;background-position:center;filter:blur(30px) brightness(.5) saturate(1.1)}
+.foto{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;animation:zoom 14s ease-out forwards}
+.slide video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+@keyframes zoom{from{transform:scale(1)}to{transform:scale(1.05)}}
+#vacio{position:absolute;inset:0;display:none;place-items:center;text-align:center;padding:32px;font-weight:300;font-size:1.2rem;color:var(--tenue)}
+#riel{position:absolute;left:14px;right:14px;top:max(12px,env(safe-area-inset-top));height:2px;background:rgba(236,230,218,.18);border-radius:2px;overflow:hidden;z-index:2}
+#barra{height:100%;width:0;background:var(--luna);opacity:.85}
+@keyframes llenar{from{width:0}to{width:100%}}
+#cuenta{position:absolute;right:14px;top:calc(max(12px,env(safe-area-inset-top)) + 10px);z-index:2;font-size:.78rem;color:var(--luna);background:rgba(13,12,18,.55);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);padding:3px 10px;border-radius:99px}
+
+/* panel */
+#panel{padding:18px 20px max(18px,env(safe-area-inset-bottom));background:var(--panel);border-top:1px solid var(--linea)}
+#guia{margin:0 0 4px;font-weight:300;font-size:1.05rem;color:var(--tenue)}
+#t{display:block;width:100%;height:96px;resize:none;border:0;outline:0;background:transparent;color:var(--luna);font:400 1.05rem/1.6 var(--sans);padding:6px 0}
+#t::placeholder{color:#5f586d}
+#medidor{height:1px;background:var(--linea);overflow:hidden;margin:2px 0 10px}
+#llenado{height:100%;width:0;background:var(--oro);transition:width .25s ease}
+#fila{display:flex;align-items:center;justify-content:space-between;gap:14px}
+#info{font-size:.88rem;font-weight:300;color:var(--tenue)}
+#info.listo{color:var(--oro)}
+#b{flex:none;min-width:116px;padding:11px 22px;border-radius:99px;border:1px solid var(--linea);background:transparent;color:#5f586d;font:500 .95rem var(--sans);transition:background .25s,color .25s,border-color .25s}
+#b:not(:disabled){background:var(--oro);border-color:var(--oro);color:#1a1409}
+#etq{margin:0;font-weight:300;font-size:.95rem;color:var(--tenue);text-align:center}
+#reloj{font-weight:300;font-size:3.2rem;line-height:1.15;text-align:center;letter-spacing:.02em;font-variant-numeric:tabular-nums;padding:4px 0 2px}
+#fin{position:fixed;inset:0;display:none;place-items:center;background:var(--noche);font-weight:300;font-size:1.4rem;color:var(--luna);z-index:5;text-align:center;padding:28px}
+@media (prefers-reduced-motion:reduce){.foto{animation:none}.slide{transition:none}}
+</style>
+
+<div id="w">
+  <div id="escena">
+    <div id="riel"><div id="barra"></div></div>
+    <div id="cuenta"></div>
+    <div id="vacio">Aquí aparecerán tus imágenes y videos.</div>
+  </div>
+  <div id="panel">
+    <div id="pRef">
+      <p id="guia">Escribe tu reflexión para salir</p>
+      <textarea id="t" placeholder="Empieza aquí…"></textarea>
+      <div id="medidor"><div id="llenado"></div></div>
+      <div id="fila">
+        <span id="info"></span>
+        <button id="b" disabled>Salir</button>
+      </div>
+    </div>
+    <div id="pTiempo" hidden>
+      <p id="etq"></p>
+      <div id="reloj">00:00</div>
+    </div>
+  </div>
+</div>
+<div id="fin"></div>
+
+<script>
+const $=i=>document.getElementById(i);
+const DUR=10000; // milisegundos por imagen o video
+let S=null,idx=0,timer=null,actual=null,fallos=0,saliendo=false,fallidos=[];
+const esVideo=n=>/\.(mp4|webm|mkv|mov|3gp|m4v)$/i.test(n);
+const url=mediaUrl;
+const contar=t=>t.trim().split(/\s+/).filter(Boolean).length;
+const mostrarFin=(txt)=>{$('fin').textContent=txt;$('fin').style.display='grid'};
+const volver=()=>setTimeout(()=>Android.cerrarBloqueo(''),1200);
+
+$('t').onpaste=e=>e.preventDefault();
+
+/* escena */
+function reiniciarBarra(){
+  const b=$('barra');b.style.animation='none';void b.offsetWidth;
+  b.style.animation=`llenar ${DUR}ms linear forwards`;
+}
+function siguiente(){
+  idx=(idx+1)%S.archivos.length;
+  localStorage.setItem('bq_i_'+S.inicio,idx);
+  mostrar();
+}
+function fallo(n){
+  fallidos.push(n);
+  if(++fallos>=S.archivos.length){
+    $('vacio').textContent='No se pudo mostrar: '+fallidos[0]+(fallidos.length>1?' y otros':'')+'. Prueba con imágenes JPG, PNG o videos MP4.';
+    $('vacio').style.display='grid';$('riel').style.display='none';clearTimeout(timer);return;
+  }
+  siguiente();
+}
+function mostrar(){
+  clearTimeout(timer);
+  const n=S.archivos[idx];
+  $('cuenta').textContent=`${idx+1} de ${S.archivos.length}`;
+  reiniciarBarra();
+  timer=setTimeout(siguiente,DUR);
+  if(S.archivos.length===1&&actual)return;
+  const s=document.createElement('div');s.className='slide';
+  if(esVideo(n)){
+    const v=document.createElement('video');
+    v.src=url(n);v.muted=true;v.loop=true;v.autoplay=true;v.playsInline=true;
+    v.onerror=()=>fallo(n);v.onloadeddata=()=>{fallos=0};
+    s.appendChild(v);v.play?.().catch(()=>{});
+  }else{
+    const f=document.createElement('div');f.className='fondo';f.style.backgroundImage=`url("${url(n)}")`;
+    const im=new Image();im.className='foto';im.onerror=()=>fallo(n);im.onload=()=>{fallos=0};im.src=url(n);
+    s.append(f,im);
+  }
+  $('escena').appendChild(s);
+  setTimeout(()=>s.classList.add('on'),60);
+  const viejo=actual;actual=s;
+  if(viejo){viejo.classList.remove('on');setTimeout(()=>viejo.remove(),1300)}
+}
+
+/* reflexión */
+function actualizar(){
+  if(!S||S.tipo==='tiempo')return;
+  const n=contar($('t').value),falta=Math.max(0,S.palabras-n);
+  $('llenado').style.width=Math.min(100,n/S.palabras*100)+'%';
+  $('info').textContent=falta?`${n} de ${S.palabras} palabras`:'Ya puedes salir';
+  $('info').className=falta?'':'listo';
+  $('b').disabled=falta>0;
+  localStorage.setItem('bq_t_'+S.inicio,$('t').value);
+}
+$('t').oninput=actualizar;
+$('b').onclick=async()=>{
+  const r=await api('/api/liberar','POST',{texto:$('t').value});
+  if(!r.ok){$('info').textContent=r.error;$('info').className='';return}
+  saliendo=true;clearTimeout(timer);
+  localStorage.removeItem('bq_t_'+S.inicio);localStorage.removeItem('bq_i_'+S.inicio);
+  mostrarFin('Reflexión guardada.');
+  setTimeout(()=>Android.cerrarBloqueo('reflexiones'),1200);
+};
+
+/* bloqueo por tiempo */
+function relojTick(){
+  if(!S||S.tipo!=='tiempo')return;
+  const r=Math.max(0,Math.ceil((S.fin-Date.now())/1000));
+  const h=Math.floor(r/3600),m=Math.floor(r%3600/60),s=r%60,z=x=>String(x).padStart(2,'0');
+  $('reloj').textContent=h?`${h}:${z(m)}:${z(s)}`:`${z(m)}:${z(s)}`;
+  if(r===0)estado();
+}
+
+/* sesión */
+function reiniciar(){
+  clearTimeout(timer);
+  document.querySelectorAll('.slide').forEach(e=>e.remove());
+  actual=null;fallos=0;fallidos=[];
+  $('fin').style.display='none';
+  $('vacio').style.display='none';$('riel').style.display='';
+}
+async function estado(){
+  if(saliendo)return;
+  const r=await api('/api/sesion');
+  if(!r.activa){
+    S=null;clearTimeout(timer);
+    mostrarFin('Listo.');volver();return;
+  }
+  if(!S||S.inicio!==r.inicio){
+    reiniciar();
+    S=r;
+    const tiempo=S.tipo==='tiempo';
+    $('pRef').hidden=tiempo;$('pTiempo').hidden=!tiempo;
+    if(tiempo){$('etq').textContent='Pantalla bloqueada '+S.etiqueta;relojTick()}
+    else $('t').value=localStorage.getItem('bq_t_'+S.inicio)||'';
+    idx=Number(localStorage.getItem('bq_i_'+S.inicio))||0;
+    if(idx>=S.archivos.length)idx=0;
+    if(S.archivos.length)mostrar();
+    else{$('vacio').textContent='Aún no subes imágenes ni videos.';$('vacio').style.display='grid';$('riel').style.display='none'}
+    actualizar();
+  }
+}
+estado();
+setInterval(()=>{if(document.visibilityState==='visible')estado()},1000);
+setInterval(relojTick,1000);
+</script>
+</html>
