@@ -10,9 +10,11 @@ android {
         applicationId "com.bloqueo.reflexion"
         minSdk 26
         targetSdk 34
-        // el número de versión sube solo con cada compilación de GitHub
-        versionCode (project.findProperty('vc') ?: '1').toString().toInteger()
-        versionName "1." + (project.findProperty('vc') ?: '0')
+
+        // Reemplaza la línea 14 por esta:
+        versionCode project.hasProperty('vc') ? project.property('vc').toInteger() : 1
+        // Reemplaza la línea 15 por esta:
+        versionName "1.0"
     }
 
     // Una firma fija para que cada versión nueva se instale encima de la anterior sin borrar tus datos.
@@ -38,5 +40,11 @@ android {
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
+    }
+    
+    dependencies {
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'com.google.android.material:material:1.11.0'
+    implementation 'androidx.webkit:webkit:1.10.0'
     }
 }
