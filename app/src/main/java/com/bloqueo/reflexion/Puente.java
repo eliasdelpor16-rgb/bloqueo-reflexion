@@ -4,10 +4,14 @@ import android.app.Activity;
 import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.view.View;
+import android.view.Window;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
@@ -20,6 +24,7 @@ import org.json.JSONObject;
 public class Puente {
     private final Activity act;
     private final Logica lg;
+    private WebView web;
 
     Puente(Activity a) {
         act = a;
@@ -33,6 +38,7 @@ public class Puente {
         s.setAllowFileAccess(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         w.setBackgroundColor(0xFF0D0C12);
+        puente.web = w;
         w.addJavascriptInterface(puente, "Android");
         w.setWebChromeClient(new WebChromeClient());
         w.setWebViewClient(new WebViewClient());
@@ -56,6 +62,45 @@ public class Puente {
     @JavascriptInterface
     public void cerrarBloqueo(String destino) {
         if (act instanceof LockActivity) ((LockActivity) act).cerrar(destino);
+    }
+
+    /* ---------- tema claro / oscuro ---------- */
+
+    @JavascriptInterface
+    public String tema() {
+        return act.getSharedPreferences("ajustes", Context.MODE_PRIVATE).getString("tema", "auto");
+    }
+
+    @JavascriptInterface
+    public void guardarTema(String t) {
+        act.getSharedPreferences("ajustes", Context.MODE_PRIVATE).edit().putString("tema", t).apply();
+    }
+
+    @JavascriptInterface
+    public boolean sistemaOscuro() {
+        int modo = act.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        return modo == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    /** Pinta las barras del sistema y el fondo de la página con los colores del tema. */
+    @JavascriptInterface
+    @SuppressWarnings("deprecation")
+    public void barras(final boolean oscuro) {
+        act.runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                int fondo = oscuro ? 0xFF000000 : 0xFFFFFFFF;
+                Window w = act.getWindow();
+                w.setStatusBarColor(fondo);
+                w.setNavigationBarColor(fondo);
+                if (web != null) web.setBackgroundColor(fondo);
+                if (act instanceof LockActivity) return; // en el bloqueo las barras están ocultas
+                View d = w.getDecorView();
+                int f = d.getSystemUiVisibility();
+                int claras = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                d.setSystemUiVisibility(oscuro ? (f & ~claras) : (f | claras));
+            }
+        });
     }
 
     @JavascriptInterface

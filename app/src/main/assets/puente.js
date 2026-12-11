@@ -7,3 +7,21 @@ function api(url, metodo, cuerpo) {
 function mediaUrl(nombre) {
   return 'file://' + Android.mediaDir() + '/' + encodeURIComponent(nombre);
 }
+/* Tema: 'auto' sigue al celular; 'claro' u 'oscuro' lo fuerzan. */
+function temaGuardado() {
+  try { return Android.tema(); } catch (e) { return 'auto'; }
+}
+function esOscuro() {
+  const t = temaGuardado();
+  return t === 'oscuro' || (t !== 'claro' && Android.sistemaOscuro());
+}
+function aplicarTema() {
+  const o = esOscuro();
+  document.documentElement.dataset.tema = o ? 'oscuro' : 'claro';
+  try { Android.barras(o); } catch (e) { /* sin barras que pintar */ }
+}
+function elegirTema(t) {
+  Android.guardarTema(t);
+  aplicarTema();
+}
+aplicarTema();

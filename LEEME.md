@@ -4,12 +4,12 @@
 
 | Qué quieres cambiar | Archivo |
 |---|---|
-| Diseño de Inicio, Colección, Historial y Reflexiones | `app/src/main/assets/index.html` |
+| Diseño de Inicio, Colección, Historial, Reflexiones y Ajustes | `app/src/main/assets/index.html` |
 | Diseño de la pantalla de bloqueo | `app/src/main/assets/bloqueo.html` |
-| Letra | `app/src/main/assets/fonts/` y las líneas `@font-face` al inicio de cada página |
-| Colores | las variables al inicio del `<style>` (`--noche`, `--oro`, `--luna`...) |
+| Letra (Inter) | `app/src/main/assets/fonts/` y las líneas `@font-face` al inicio de cada página |
+| Colores del tema claro y oscuro | las variables al inicio del `<style>` (`:root` para claro, `:root[data-tema=oscuro]` para oscuro) |
 | Nombre de la app | `app/src/main/AndroidManifest.xml` (`android:label`) |
-| Icono | `app/src/main/res/drawable/ic_launcher_foreground.xml` |
+| Icono | `app/src/main/res/drawable/ic_launcher_background.xml` (degradado) y `ic_launcher_foreground.xml` (luna) |
 | Cómo funcionan los bloqueos, el historial, etc. | `app/src/main/java/com/bloqueo/reflexion/Logica.java` |
 
 ## Cómo sacar una versión nueva
