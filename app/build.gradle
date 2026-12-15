@@ -10,29 +10,33 @@ android {
         applicationId "com.bloqueo.reflexion"
         minSdk 26
         targetSdk 34
-
-        // Reemplaza la línea 14 por esta:
-        versionCode project.hasProperty('vc') ? project.property('vc').toInteger() : 1
-        // Reemplaza la línea 15 por esta:
-        versionName "1.0"
+        // el número de versión sube solo con cada compilación de GitHub
+        versionCode (project.findProperty('vc') ?: '1').toString().toInteger()
+        versionName "1." + (project.findProperty('vc') ?: '0')
     }
 
-    // Una firma fija para que cada versión nueva se instale encima de la anterior sin borrar tus datos.
+    // La clave privada de publicación se proporciona mediante secretos de CI.
+    // Nunca se incluye un keystore de publicación en el repositorio.
     signingConfigs {
-        debug {
-            storeFile file('debug.keystore')
-            storePassword 'android'
-            keyAlias 'androiddebugkey'
-            keyPassword 'android'
+        release {
+            def ks = System.getenv('ANDROID_KEYSTORE_PATH')
+            if (ks != null && !ks.isEmpty()) {
+                storeFile file(ks)
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+            }
         }
     }
 
     buildTypes {
         debug {
-            signingConfig signingConfigs.debug
+            // Android genera una clave debug local, distinta por entorno.
         }
         release {
-            signingConfig signingConfigs.debug
+            if (System.getenv('ANDROID_KEYSTORE_PATH') != null) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
         }
     }
@@ -40,11 +44,5 @@ android {
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
-    }
-    
-    dependencies {
-    implementation 'androidx.appcompat:appcompat:1.6.1'
-    implementation 'com.google.android.material:material:1.11.0'
-    implementation 'androidx.webkit:webkit:1.10.0'
     }
 }

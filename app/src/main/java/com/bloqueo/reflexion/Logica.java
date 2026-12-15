@@ -40,6 +40,7 @@ public class Logica {
     private final File db;
     private final Salida salida;
     private int contador = 0;
+    private JSONObject cache;
 
     public Logica(File dir, Salida salida) {
         this.media = new File(dir, "media");
@@ -69,8 +70,8 @@ public class Logica {
     }
 
     static int contar(String t) {
-        String s = t == null ? "" : t.trim();
-        return s.isEmpty() ? 0 : s.split("\\s+").length;
+        String valor = t == null ? "" : t.replaceAll("^[\\s\\p{Z}]+|[\\s\\p{Z}]+$", "");
+        return valor.isEmpty() ? 0 : valor.split("[\\s\\p{Z}]+").length;
     }
 
     static String extension(String mime) {
@@ -119,37 +120,84 @@ public class Logica {
 
     private static void escribir(File f, String s) throws IOException {
         File t = new File(f.getPath() + ".tmp");
-        FileOutputStream o = new FileOutputStream(t);
-        try {
+        try (FileOutputStream o = new FileOutputStream(t)) {
             o.write(s.getBytes(StandardCharsets.UTF_8));
-        } finally {
-            o.close();
+            o.flush(); o.getFD().sync();
         }
-        if (!t.renameTo(f)) {
-            f.delete();
-            t.renameTo(f);
+        File bak = new File(f.getPath() + ".bak");
+        if (f.exists()) {
+            File copia = new File(bak.getPath() + ".tmp");
+            try (FileInputStream in = new FileInputStream(f); FileOutputStream out = new FileOutputStream(copia)) {
+                byte[] buf = new byte[8192]; int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                out.flush(); out.getFD().sync();
+            }
+            if (bak.exists()) bak.delete();
+            if (!copia.renameTo(bak)) throw new IOException("No se pudo guardar la copia de seguridad");
         }
+        if (f.exists() && !f.delete()) throw new IOException("No se pudo reemplazar el archivo de datos");
+        if (!t.renameTo(f)) throw new IOException("No se pudo confirmar el guardado");
     }
 
     /* ---------- datos ---------- */
 
     private synchronized JSONObject cargar() throws Exception {
+        if (cache != null) return cache;
         JSONObject d = new JSONObject();
-        if (db.exists()) {
-            try {
-                d = new JSONObject(leer(db));
-            } catch (Exception e) {
-                d = new JSONObject();
+        File copiaSeguridad = new File(db.getPath() + ".bak");
+        if (!db.exists() && copiaSeguridad.exists()) {
+            d = new JSONObject(leer(copiaSeguridad));
+        } else if (db.exists()) {
+            try { d = new JSONObject(leer(db)); }
+            catch (Exception e) {
+                File bak = new File(db.getPath() + ".bak");
+                if (!bak.exists()) throw new IOException("Los datos están dañados. No se sobrescribirán; intenta restaurar data.json.bak.", e);
+                try {
+                    d = new JSONObject(leer(bak));
+                    File restaurado = new File(db.getPath() + ".restore");
+                    try (FileOutputStream out = new FileOutputStream(restaurado)) {
+                        out.write(d.toString().getBytes(StandardCharsets.UTF_8));
+                        out.flush(); out.getFD().sync();
+                    }
+                    if (db.exists()) db.delete();
+                    if (!restaurado.renameTo(db)) throw new IOException("No se pudo restaurar data.json");
+                } catch (Exception x) { throw new IOException("data.json y su copia de seguridad están dañados. No se sobrescribirán.", x); }
             }
         }
-        for (String k : new String[]{"programas", "reflexiones", "historial"}) {
+        for (String k : new String[]{"programas", "reflexiones", "historial", "objetivos", "concentraciones", "categorias"})
             if (!d.has(k)) d.put(k, new JSONArray());
-        }
+        cache = d;
         return d;
     }
 
     private synchronized void guardar(JSONObject d) throws Exception {
-        escribir(db, d.toString());
+        try {
+            escribir(db, d.toString());
+            cache = d;
+        } catch (Exception e) {
+            cache = null;
+            throw e;
+        }
+    }
+
+    public synchronized byte[] exportar() throws Exception {
+        return cargar().toString(2).getBytes(StandardCharsets.UTF_8);
+    }
+
+    public synchronized void importar(byte[] contenido) throws Exception {
+        JSONObject nuevo = new JSONObject(new String(contenido, StandardCharsets.UTF_8));
+        for (String k : new String[]{"programas", "reflexiones", "historial"}) {
+            if (!(nuevo.opt(k) instanceof JSONArray))
+                throw new IOException("El respaldo no tiene una estructura válida: " + k);
+        }
+        // Compatibilidad con respaldos creados antes de incorporar objetivos y concentración.
+        for (String k : new String[]{"objetivos", "concentraciones", "categorias"})
+            if (!(nuevo.opt(k) instanceof JSONArray)) nuevo.put(k, new JSONArray());
+        if (nuevo.has("sesion") && !(nuevo.opt("sesion") instanceof JSONObject))
+            throw new IOException("La sesión del respaldo no es válida.");
+        guardar(nuevo);
+        salida.reprogramar();
+        if (nuevo.optJSONObject("sesion") != null) salida.lanzarBloqueo();
     }
 
     private static void insertar(JSONObject d, String clave, JSONObject item, int max) throws Exception {
@@ -209,7 +257,9 @@ public class Logica {
         JSONObject det = new JSONObject();
         if ("tiempo".equals(s.optString("tipo"))) det.put("etiqueta", s.optString("etiqueta"));
         else det.put("palabras", s.optInt("palabras"));
-        registrar(d, s.optString("tipo", "reflexion"), s.optLong("inicio"), System.currentTimeMillis(), estado, det);
+        long fin = System.currentTimeMillis();
+        if ("tiempo".equals(s.optString("tipo"))) fin = Math.min(fin, s.optLong("fin", fin));
+        registrar(d, s.optString("tipo", "reflexion"), s.optLong("inicio"), Math.max(s.optLong("inicio"), fin), estado, det);
         d.remove("sesion");
     }
 
@@ -274,7 +324,7 @@ public class Logica {
             s.put("etiqueta", etiqueta);
         } else {
             int pal = p.optInt("palabras", 0);
-            s.put("palabras", pal <= 0 ? 50 : pal);
+            s.put("palabras", Math.max(1, Math.min(pal <= 0 ? 50 : pal, 1000)));
         }
 
         d.put("sesion", s);
@@ -292,6 +342,17 @@ public class Logica {
             Calendar c = Calendar.getInstance();
             c.setTimeInMillis(ahora);
             if (p.optBoolean("diario")) {
+                String[] f = p.optString("fecha", "").split("-");
+                if (f.length == 3) c.set(Integer.parseInt(f[0]), Integer.parseInt(f[1]) - 1,
+                        Integer.parseInt(f[2]), m / 60, m % 60, 0);
+                else c.set(Calendar.HOUR_OF_DAY, m / 60);
+                Calendar hoyCal = Calendar.getInstance();
+                if (c.get(Calendar.YEAR) < hoyCal.get(Calendar.YEAR)
+                        || (c.get(Calendar.YEAR) == hoyCal.get(Calendar.YEAR)
+                        && c.get(Calendar.DAY_OF_YEAR) < hoyCal.get(Calendar.DAY_OF_YEAR))) {
+                    c.set(Calendar.YEAR, hoyCal.get(Calendar.YEAR));
+                    c.set(Calendar.DAY_OF_YEAR, hoyCal.get(Calendar.DAY_OF_YEAR));
+                }
                 c.set(Calendar.HOUR_OF_DAY, m / 60);
                 c.set(Calendar.MINUTE, m % 60);
                 c.set(Calendar.SECOND, 0);
@@ -303,13 +364,17 @@ public class Logica {
             String[] f = p.optString("fecha", "").split("-");
             c.set(Integer.parseInt(f[0]), Integer.parseInt(f[1]) - 1, Integer.parseInt(f[2]), m / 60, m % 60, 0);
             c.set(Calendar.MILLISECOND, 0);
-            return c.getTimeInMillis() > ahora ? c.getTimeInMillis() : -1;
+            long objetivo = c.getTimeInMillis();
+            if (objetivo > ahora) return objetivo;
+            long creado = p.optLong("id", ahora);
+            if (creado < objetivo && ahora - objetivo <= 24L * 60L * 60L * 1000L) return ahora;
+            return -1;
         } catch (Exception e) {
             return -1;
         }
     }
 
-    /** Pares {id, momento} para programar las alarmas. Descarta los de un solo día que ya pasaron. */
+    /** Pares {id, momento} para programar alarmas; recupera ejecuciones únicas vencidas hasta 24 h. */
     public synchronized List<long[]> alarmas() throws Exception {
         JSONObject d = cargar();
         JSONArray ps = d.getJSONArray("programas");
@@ -319,7 +384,14 @@ public class Logica {
         for (int i = 0; i < ps.length(); i++) {
             JSONObject p = ps.getJSONObject(i);
             long t = proximo(p, ahora);
-            if (t < 0) continue;
+            if (t < 0) {
+                if (!p.optBoolean("diario")) {
+                    registrar(d, p.optString("modo", "reflexion"), p.optLong("id", ahora),
+                            Math.max(p.optLong("id", ahora), ahora), "omitido",
+                            new JSONObject().put("motivo", "La fecha programada ya pasó o el teléfono estaba apagado."));
+                }
+                continue;
+            }
             vivos.put(p);
             r.add(new long[]{p.optLong("id"), t});
         }
@@ -347,7 +419,14 @@ public class Logica {
             d.put("programas", sin(ps, id));
         }
         guardar(d);
-        iniciar(p);
+        JSONObject resultado = iniciar(p);
+        if (!resultado.optBoolean("ok") && !"notificacion".equals(p.optString("modo"))) {
+            JSONObject h = cargar();
+            long ahora = System.currentTimeMillis();
+            registrar(h, p.optString("modo", "reflexion"), ahora, ahora, "omitido",
+                    new JSONObject().put("motivo", resultado.optString("error", "No se pudo iniciar.")));
+            guardar(h);
+        }
     }
 
     /* ---------- API que usan las páginas ---------- */
@@ -373,6 +452,45 @@ public class Logica {
         if (vencer(d)) guardar(d);
 
         if (ruta.equals("/api/media")) return new JSONArray(listarMedia());
+
+        // Objetivos personales: CRUD local, vinculable con sesiones, recordatorios y reflexiones.
+        if (ruta.equals("/api/objetivos")) {
+            JSONArray a = d.getJSONArray("objetivos");
+            if (metodo.equals("GET")) return a;
+            String nombre = b.optString("nombre", "").trim();
+            if (nombre.isEmpty()) return new JSONObject().put("ok", false).put("error", "Escribe un nombre para el objetivo.");
+            JSONObject x = new JSONObject(); long ts = System.currentTimeMillis();
+            x.put("id", b.optLong("id", ts)); x.put("nombre", nombre);
+            x.put("descripcion", b.optString("descripcion", "").trim());
+            x.put("creado", b.optLong("creado", ts)); x.put("fechaObjetivo", b.optString("fechaObjetivo", ""));
+            String estado = b.optString("estado", "activo");
+            if (!Arrays.asList("activo", "pausado", "completado").contains(estado)) estado = "activo";
+            x.put("estado", estado); x.put("imagen", b.optString("imagen", ""));
+            if (b.has("id")) { JSONArray n = new JSONArray(); boolean found=false; for(int i=0;i<a.length();i++){JSONObject old=a.getJSONObject(i); if(old.optLong("id")==x.optLong("id")){n.put(x);found=true;}else n.put(old);} if(!found)n.put(x); d.put("objetivos",n); }
+            else a.put(x);
+            guardar(d); return ok().put("id", x.optLong("id"));
+        }
+        if (ruta.startsWith("/api/objetivos/") && metodo.equals("DELETE")) {
+            d.put("objetivos", sin(d.getJSONArray("objetivos"), ruta.substring("/api/objetivos/".length()))); guardar(d); return ok();
+        }
+        if (ruta.equals("/api/concentraciones")) {
+            JSONArray a=d.getJSONArray("concentraciones");
+            if(metodo.equals("GET")) return a;
+            JSONObject x=new JSONObject(); long ts=System.currentTimeMillis();
+            x.put("id",ts); x.put("objetivoId",b.optLong("objetivoId",0)); x.put("objetivo",b.optString("objetivo",""));
+            x.put("duracion",Math.max(1,Math.min(720,b.optInt("duracion",25)))); x.put("inicio",b.optLong("inicio",ts));
+            x.put("fin",b.optLong("fin",ts)); x.put("nota",b.optString("nota","")); x.put("estado",b.optString("estado","completada"));
+            insertar(d,"concentraciones",x,2000); registrar(d,"concentracion",x.optLong("inicio"),x.optLong("fin"),x.optString("estado"),new JSONObject().put("objetivo",x.optString("objetivo")).put("duracion",x.optInt("duracion")).put("objetivoId",x.optLong("objetivoId")));
+            guardar(d); return ok().put("id",ts);
+        }
+        if (ruta.equals("/api/categorias")) {
+            JSONArray a=d.getJSONArray("categorias");
+            if(metodo.equals("GET")) return a;
+            String nombre=b.optString("nombre","").trim(); if(nombre.isEmpty()) return new JSONObject().put("ok",false).put("error","Escribe un nombre de categoría.");
+            for(int i=0;i<a.length();i++) if(a.optString(i).equalsIgnoreCase(nombre)) return ok();
+            a.put(nombre); guardar(d); return ok();
+        }
+
         if (ruta.startsWith("/api/media/") && metodo.equals("DELETE")) {
             String n = URLDecoder.decode(ruta.substring("/api/media/".length()), "UTF-8");
             new File(media, new File(n).getName()).delete();
@@ -381,8 +499,20 @@ public class Logica {
 
         if (ruta.equals("/api/programas")) {
             if (metodo.equals("GET")) return d.getJSONArray("programas");
+            String horaProg = b.optString("hora", "");
+            String fechaProg = b.optString("fecha", "");
+            if (horaProg.isEmpty() || (!b.optBoolean("diario") && fechaProg.isEmpty()))
+                return new JSONObject().put("ok", false).put("error", "Indica una fecha y una hora válidas.");
+            long creado = System.currentTimeMillis();
+            JSONObject validacion = new JSONObject();
+            validacion.put("id", creado);
+            validacion.put("hora", horaProg);
+            validacion.put("fecha", fechaProg);
+            validacion.put("diario", b.optBoolean("diario"));
+            if (!b.optBoolean("diario") && proximo(validacion, creado) < 0)
+                return new JSONObject().put("ok", false).put("error", "La fecha y hora elegidas ya pasaron. Elige un momento futuro.");
             JSONObject x = new JSONObject();
-            x.put("id", System.currentTimeMillis());
+            x.put("id", creado);
             x.put("modo", b.optString("modo", "reflexion"));
             x.put("hora", b.optString("hora", ""));
             x.put("fecha", b.optString("fecha", ""));
@@ -391,6 +521,9 @@ public class Logica {
             x.put("hasta", b.optString("hasta", ""));
             x.put("minutos", b.optInt("minutos", 0));
             x.put("mensaje", b.optString("mensaje", "").trim());
+            x.put("categoria", b.optString("categoria", "propósitos"));
+            x.put("objetivoId", b.optLong("objetivoId", 0));
+            x.put("reflexionId", b.optLong("reflexionId", 0));
             d.getJSONArray("programas").put(x);
             guardar(d);
             salida.reprogramar();
@@ -405,11 +538,21 @@ public class Logica {
 
         if (ruta.equals("/api/iniciar")) return iniciar(b);
 
-        if (ruta.equals("/api/reflexiones")) return d.getJSONArray("reflexiones");
+        if (ruta.equals("/api/reflexiones")) {
+            JSONArray a=d.getJSONArray("reflexiones");
+            if(metodo.equals("GET")) return a;
+            String texto=b.optString("texto", "").trim(); if(texto.isEmpty()) return new JSONObject().put("ok",false).put("error","Escribe una reflexión.");
+            long ts=System.currentTimeMillis(); JSONObject x=new JSONObject(); x.put("id",b.optLong("id",ts)); x.put("ts",b.optLong("ts",ts)); x.put("texto",texto); x.put("palabras",contar(texto));
+            x.put("titulo",b.optString("titulo","")); x.put("categoria",b.optString("categoria","Personal")); x.put("etiquetas",b.optJSONArray("etiquetas")==null?new JSONArray():b.optJSONArray("etiquetas")); x.put("favorita",b.optBoolean("favorita",false)); x.put("objetivoId",b.optLong("objetivoId",0));
+            a.put(x); guardar(d); return ok().put("id",x.optLong("id"));
+        }
+        if (ruta.startsWith("/api/reflexiones/") && metodo.equals("PUT")) {
+            String id=ruta.substring("/api/reflexiones/".length()); JSONArray a=d.getJSONArray("reflexiones"), n=new JSONArray(); boolean found=false;
+            for(int i=0;i<a.length();i++){JSONObject old=a.getJSONObject(i); if(String.valueOf(old.optLong("id")).equals(id)){JSONObject x=new JSONObject(old.toString()); if(b.has("texto")){String t=b.optString("texto").trim();x.put("texto",t);x.put("palabras",contar(t));} if(b.has("titulo"))x.put("titulo",b.optString("titulo")); if(b.has("categoria"))x.put("categoria",b.optString("categoria")); if(b.has("etiquetas"))x.put("etiquetas",b.optJSONArray("etiquetas")); if(b.has("favorita"))x.put("favorita",b.optBoolean("favorita")); if(b.has("objetivoId"))x.put("objetivoId",b.optLong("objetivoId")); n.put(x);found=true;}else n.put(old);}
+            if(!found)return new JSONObject().put("ok",false).put("error","No se encontró la reflexión."); d.put("reflexiones",n); guardar(d); return ok();
+        }
         if (ruta.startsWith("/api/reflexiones/") && metodo.equals("DELETE")) {
-            d.put("reflexiones", sin(d.getJSONArray("reflexiones"), ruta.substring("/api/reflexiones/".length())));
-            guardar(d);
-            return ok();
+            d.put("reflexiones", sin(d.getJSONArray("reflexiones"), ruta.substring("/api/reflexiones/".length()))); guardar(d); return ok();
         }
         if (ruta.equals("/api/historial")) return d.getJSONArray("historial");
 
@@ -436,7 +579,7 @@ public class Logica {
                 return new JSONObject().put("ok", false).put("error", "Este bloqueo termina cuando llegue la hora.");
             }
             String texto = b.optString("texto", "").trim();
-            int min = e.optInt("palabras", 1);
+            int min = Math.max(1, Math.min(e.optInt("palabras", 1), 1000));
             if (contar(texto) < min) {
                 return new JSONObject().put("ok", false).put("error", "Faltan palabras (mínimo " + min + ").");
             }

@@ -9,5 +9,6 @@ public class BootReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         Planificador.reprogramar(context);
+        if (Nucleo.logica(context).bloqueoActivo()) Lanzador.lanzar(context);
     }
 }

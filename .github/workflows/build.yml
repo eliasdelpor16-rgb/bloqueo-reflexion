@@ -11,6 +11,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      HAS_SIGNING_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
     steps:
       - name: Descargar el código
         uses: actions/checkout@v4
@@ -26,19 +28,44 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Compilar
-        run: gradle clean assembleDebug --no-daemon -Pvc=${{ github.run_number }}
+      - name: Compilar APK de prueba
+        run: gradle assembleDebug --no-daemon -Pvc=${{ github.run_number }}
 
-      - name: Nombrar el APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk BloqueoReflexion.apk
-
-      - name: Guardar el APK como archivo de la ejecución
+      - name: Guardar APK de prueba
         uses: actions/upload-artifact@v4
         with:
-          name: BloqueoReflexion
+          name: BloqueoReflexion-debug-prueba
+          path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Preparar firma de publicación
+        if: ${{ env.HAS_SIGNING_KEY == 'true' }}
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/release-keystore.jks"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release-keystore.jks" >> "$GITHUB_ENV"
+
+      - name: Compilar APK de publicación
+        if: ${{ env.HAS_SIGNING_KEY == 'true' }}
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: gradle assembleRelease --no-daemon -Pvc=${{ github.run_number }}
+
+      - name: Publicar versión firmada
+        if: ${{ env.HAS_SIGNING_KEY == 'true' }}
+        run: cp app/build/outputs/apk/release/app-release.apk BloqueoReflexion.apk
+
+      - name: Guardar APK firmado
+        if: ${{ env.HAS_SIGNING_KEY == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: BloqueoReflexion-release
           path: BloqueoReflexion.apk
 
       - name: Publicar una versión descargable
+        if: ${{ env.HAS_SIGNING_KEY == 'true' }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ github.run_number }}

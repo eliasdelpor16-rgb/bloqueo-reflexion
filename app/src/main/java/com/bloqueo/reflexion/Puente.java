@@ -36,12 +36,19 @@ public class Puente {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(true);
+        s.setAllowFileAccessFromFileURLs(false);
+        s.setAllowUniversalAccessFromFileURLs(false);
         s.setMediaPlaybackRequiresUserGesture(false);
         w.setBackgroundColor(0xFF0D0C12);
         puente.web = w;
         w.addJavascriptInterface(puente, "Android");
         w.setWebChromeClient(new WebChromeClient());
-        w.setWebViewClient(new WebViewClient());
+        w.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                return url == null || !url.startsWith("file:///android_asset/");
+            }
+        });
     }
 
     @JavascriptInterface
@@ -52,6 +59,16 @@ public class Puente {
     @JavascriptInterface
     public String mediaDir() {
         return lg.carpetaMedia().getAbsolutePath();
+    }
+
+    @JavascriptInterface
+    public void importarDatos() {
+        if (act instanceof MainActivity) ((MainActivity) act).importarDatos();
+    }
+
+    @JavascriptInterface
+    public void exportarDatos() {
+        if (act instanceof MainActivity) ((MainActivity) act).exportarDatos();
     }
 
     @JavascriptInterface

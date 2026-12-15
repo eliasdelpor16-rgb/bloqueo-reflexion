@@ -4,3 +4,4 @@ local.properties
 .idea/
 *.iml
 .DS_Store
+\n# Claves privadas de firma\n*.keystore\n*.jks\n
