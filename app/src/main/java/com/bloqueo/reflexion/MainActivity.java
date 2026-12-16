@@ -72,7 +72,8 @@ public class MainActivity extends Activity {
         if (partes.length < 1 || partes.length > 2) return false;
         String seccion = partes[0];
         if (!("inicio".equals(seccion) || "coleccion".equals(seccion) || "historial".equals(seccion)
-                || "reflexiones".equals(seccion) || "ajustes".equals(seccion))) return false;
+                || "reflexiones".equals(seccion) || "ajustes".equals(seccion) || "concentracion".equals(seccion)
+                || "objetivos".equals(seccion) || "recuerdos".equals(seccion))) return false;
         return partes.length == 1 || ("reflexiones".equals(seccion) && partes[1].matches("[0-9]{1,20}"));
     }
 

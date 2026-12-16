@@ -93,11 +93,29 @@ h2{font-weight:700;font-size:19px;letter-spacing:-.01em;margin:26px 0 10px}
 .dos{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
 .campo{display:flex;flex-direction:column;gap:5px;margin-bottom:14px;min-width:0}
 .campo span{font-size:13px;color:var(--mu);font-weight:500}
-input[type=time],input[type=date],input[type=number],textarea{width:100%;min-width:0;padding:12px;border-radius:12px;border:1px solid var(--borde);background:var(--chip);color:var(--tx);font:400 16px var(--sans);outline:0}
+input[type=time],input[type=date],input[type=number],input[type=text],input[type=search],select,textarea{width:100%;min-width:0;padding:12px;border-radius:12px;border:1px solid var(--borde);background:var(--chip);color:var(--tx);font:400 16px var(--sans);outline:0}
 input[type=time]{font-weight:600;font-size:22px}
 .dos input[type=time]{font-size:17px}
 textarea{resize:none}
-input:focus,textarea:focus{border-color:var(--mu)}
+input:focus,textarea:focus,select:focus{border-color:var(--mu)}
+input[type=search]{-webkit-appearance:none;appearance:none}
+input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
+select{-webkit-appearance:none;appearance:none;padding-right:42px;background-repeat:no-repeat;background-position:right 14px center;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236E6E78' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")}
+:root[data-tema=oscuro] select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%239A9AA3' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")}
+input::placeholder,textarea::placeholder{color:var(--mu);opacity:.75}
+.btn.suave{background:var(--chip);color:var(--tx)}
+.btn.mini{width:auto;flex:none;padding:12px 18px}
+.fila-btn{display:flex;gap:10px;align-items:center}
+.fila-btn>.btn:not(.mini){flex:1}
+.fila-btn>input{flex:1}
+.chips{display:flex;gap:8px;overflow-x:auto;margin:0 -20px;padding:2px 20px 6px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:1px solid var(--borde);background:var(--chip);color:var(--mu);border-radius:99px;padding:8px 14px;font:500 13px var(--sans);cursor:pointer}
+.chip.on{background:var(--tx);color:var(--bg);border-color:var(--tx)}
+.obj-img{width:48px;height:48px;border-radius:12px;object-fit:cover;flex:none;background:var(--chip)}
+button.th{border:0;padding:0;cursor:pointer}
+.sel{outline:3px solid var(--on);outline-offset:-3px}
+.card b.grande{font-size:34px;line-height:1.2;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .check{display:flex;align-items:center;gap:12px;margin:2px 0 16px}
 .check input{width:20px;height:20px;accent-color:var(--tx)}
 .btn{width:100%;padding:14px;border-radius:14px;border:0;background:var(--tx);color:var(--bg);font:600 16px var(--sans);cursor:pointer}
@@ -130,7 +148,9 @@ const P={
   flecha:'<path d="M5 12h14M13 6l6 6-6 6"/>',
   mas:'<path d="M12 5v14M5 12h14"/>',
   check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
-  descargar:'<path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/>'
+  descargar:'<path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/>',
+  concentracion:'<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".8"/>',
+  objetivo:'<path d="M6 21V4"/><path d="M6 5h11l-2.5 4 2.5 4H6"/>'
 };
 const ico=(n,s=22)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`;
 const T={
@@ -181,7 +201,7 @@ function cuando(x){
   const dia=dif===0?'Hoy':dif===1?'Mañana':d.toLocaleDateString('es',{day:'numeric',month:'short'});
   return `${dia}, ${x.hora}${x.diario?', todos los días':''}`;
 }
-const filaProg=x=>`<div class="card" style="cursor:default">${ico(x.modo||'reflexion')}<div class="t"><b>${tituloProg(x)}</b><span>${cuando(x)}</span></div><button class="link" data-a="quitar" data-id="${x.id}">Quitar</button></div>`;
+const filaProg=x=>`<div class="card" style="cursor:default">${ico(x.modo||'reflexion')}<div class="t"><b>${tituloProg(x)}</b><span>${cuando(x)}</span></div><button class="link" data-a="editarProg" data-id="${x.id}">Editar</button><button class="link" data-a="quitar" data-id="${x.id}">Quitar</button></div>`;
 
 /* ---------- permisos ---------- */
 const etqPermiso={
@@ -197,9 +217,10 @@ function filaHist(e){
   const d=e.detalle||{};
   let titulo,sub;
   if(e.tipo==='tiempo'){titulo=`Bloqueo ${esc(d.etiqueta||'')}`;sub=dur(e.fin-e.inicio)}
+  else if(e.tipo==='concentracion'){titulo='Concentración';sub=`${esc(d.objetivo||'Sesión')} · ${dur(e.fin-e.inicio)}`}
   else if(e.tipo==='notificacion'){titulo='Notificación';sub=`“${esc(d.mensaje||'')}”`}
   else{titulo='Reflexión';sub=`${d.palabras||0} palabras, ${dur(e.fin-e.inicio)}`}
-  const malo=e.estado==='cancelado'?'Cancelado':e.estado==='error'?'No se pudo enviar':e.estado==='omitido'?'No se ejecutó':'';
+  const malo=e.estado==='cancelado'?'Cancelado':e.estado==='error'?'No se pudo enviar':e.estado==='omitido'?'No se ejecutó':e.estado==='interrumpida'?'Interrumpida':'';
   if(e.estado==='omitido'&&d.motivo)sub+=` · ${esc(d.motivo)}`;
   const ver=d.reflexionId?` data-a="ver" data-id="${d.reflexionId}"`:' style="cursor:default"';
   return `<div class="card"${ver}>${ico(e.tipo)}<div class="t"><b>${titulo}</b><span>${sub}${malo?`, <i class="mal" style="font-style:normal">${malo}</i>`:''}</span></div><div class="fin">${hora(e.inicio)}</div></div>`;
@@ -225,6 +246,7 @@ const vistas={
       <div class="tres">${thumbs}</div>
       <div style="height:20px"></div>
       ${Object.keys(T).map(k=>`<button class="card" data-a="abrir" data-m="${k}">${ico(k)}<div class="t"><b>${T[k].t}</b><span>${T[k].d}</span></div>${ico('chevron',18)}</button>`).join('')}
+      ${seccionFoco()}
       ${p.length?`<h2>Programados</h2>${p.map(filaProg).join('')}`:''}`;
   },
   async coleccion(){
@@ -240,21 +262,6 @@ const vistas={
     for(const e of h){const d=diaLargo(e.inicio);if(d!==dia){dia=d;out+=`<div class="dia">${d}</div>`}out+=filaHist(e)}
     return out;
   },
-  async reflexiones(id){
-    const r=await api('/api/reflexiones');
-    if(id){
-      const x=r.find(y=>String(y.id)===id);
-      if(!x)return `<a class="atras" href="#/reflexiones">${ico('chevron',16).replace('<svg','<svg style="transform:rotate(180deg)"')}Reflexiones</a><p class="vacio">No se encontró esa reflexión.</p>`;
-      return `<a class="atras" href="#/reflexiones">${ico('chevron',16).replace('<svg','<svg style="transform:rotate(180deg)"')}Reflexiones</a>
-        <p class="fecha">${diaLargo(x.ts)}, ${hora(x.ts)}</p>
-        <article class="lectura">${esc(x.texto)}</article>
-        <p class="meta2">${x.palabras} palabras</p>
-        <button class="link peligro" data-a="borrarR" data-id="${x.id}">Borrar reflexión</button>`;
-    }
-    let out=cab('Reflexiones')+'<p class="sub">Lo que has escrito, para leerlo cuando quieras.</p>';
-    if(!r.length)return out+'<p class="vacio">Todavía no has escrito ninguna.</p>';
-    return out+r.map(x=>`<a class="card rf" href="#/reflexiones/${x.id}" style="display:block"><div class="f">${diaLargo(x.ts)}, ${hora(x.ts)}</div><div class="p">${esc(x.texto)}</div><div class="n">${x.palabras} palabras</div></a>`).join('');
-  },
   async ajustes(){
     const t=temaGuardado(),pm=estadoPermisos();
     const op=[['auto','Automático'],['claro','Claro'],['oscuro','Oscuro']];
@@ -264,6 +271,7 @@ const vistas={
       <p class="nota">Guarda una copia de tus reflexiones, historial y programaciones para trasladarlas a otro teléfono.</p>
       <button class="card" data-a="exportar">${ico('descargar')}<div class="t"><b>Exportar mis datos</b><span>Guardar un respaldo JSON</span></div>${ico('chevron',18)}</button>
       <button class="card" data-a="importar">${ico('coleccion')}<div class="t"><b>Importar un respaldo</b><span>Reemplaza los datos actuales</span></div>${ico('chevron',18)}</button>
+      ${seccionCategorias()}
       <h2>Permisos</h2><p class="nota">Con todos activados, el bloqueo aparece a su hora aunque la pantalla esté apagada.</p>
       ${Object.keys(etqPermiso).map(k=>`<div class="card" style="cursor:default"><div class="t"><b>${etqPermiso[k][0]}</b><span>${etqPermiso[k][1]}</span></div>${pm[k]===false?`<button class="link" data-a="permiso" data-id="${k}">Activar</button>`:`<span class="ok">${ico('check',16)}Activado</span>`}</div>`).join('')}`;
   }
@@ -273,9 +281,10 @@ let rutaAnterior='';
 async function ruta(){
   const [r0,id]=(location.hash.replace(/^#\/?/,'')||'inicio').split('/');
   const r=vistas[r0]?r0:'inicio';
-  document.querySelectorAll('#menu a').forEach(a=>a.classList.toggle('on',a.dataset.r===r));
+  document.querySelectorAll('#menu a').forEach(a=>a.classList.toggle('on',a.dataset.r===(NAVMAP[r]||r)));
   const html=await vistas[r](id);
   $('vista').innerHTML=html;
+  alRenderizar(r);
   const clave=r+'/'+(id||'');
   if(clave!==rutaAnterior)scrollTo(0,0);
   rutaAnterior=clave;
@@ -285,8 +294,9 @@ addEventListener('hashchange',ruta);
 /* ---------- hoja de opciones ---------- */
 let cuandoSel='ahora',tipoT='hasta';
 const aviso=t=>{const e=$('av');if(e)e.textContent=t};
-function abrirHoja(m){
-  cuandoSel='ahora';tipoT='hasta';
+let progEditando=0;
+function abrirHoja(m,prog){
+  cuandoSel='ahora';tipoT='hasta';progEditando=prog?prog.id:0;
   const s=new Date(Date.now()+30*60000),sug=`${z(s.getHours())}:${z(s.getMinutes())}`;
   const campos={
     reflexion:`<label class="campo"><span>Palabras mínimas</span><input type="number" id="pal" value="50" min="1" max="1000" inputmode="numeric"></label>`,
@@ -294,7 +304,7 @@ function abrirHoja(m){
       <label class="campo" id="cHasta"><span>Hasta las</span><input type="time" id="hasta" value="${sug}"></label>
       <label class="campo" id="cMin" hidden><span>Minutos</span><input type="number" id="minutos" value="15" min="1" max="720" inputmode="numeric"></label>
       <p class="nota">Máximo 12 horas. No se puede salir antes de que termine.</p>`,
-    notificacion:`<label class="campo"><span>Mensaje</span><textarea id="mensaje" rows="3" placeholder="Escribe lo que quieres ver en la notificación"></textarea></label><label class="campo"><span>Categoría</span><select id="categoriaAviso"><option>disciplina</option><option>propósitos</option><option>lectura</option><option>concentración</option><option>motivación</option></select></label><label class="campo"><span>ID de objetivo vinculado (opcional)</span><input type="number" id="objetivoAviso" min="0" value="0"></label>`
+    notificacion:camposNotif()
   }[m];
   $('hoja').innerHTML=`<div class="vel" data-a="cerrar"></div><div class="cuerpo">
     <div class="hc"><h3>${T[m].t}</h3><button class="link" data-a="cerrar">Cerrar</button></div>
@@ -308,6 +318,7 @@ function abrirHoja(m){
     <button class="btn" id="ok" data-a="enviar" data-m="${m}">${m==='notificacion'?'Mostrar ahora':'Empezar ahora'}</button>
     <p id="av"></p></div>`;
   $('hoja').classList.add('on');
+  if(prog)prefillProg(prog);
 }
 const cerrarHoja=()=>{$('hoja').classList.remove('on');$('hoja').innerHTML=''};
 
@@ -318,7 +329,7 @@ async function enviar(m){
     if(tipoT==='hasta'){if(!$('hasta').value)return aviso('Elige la hora.');d.hasta=$('hasta').value}
     else{const n=Number($('minutos').value);if(!(n>=1))return aviso('Escribe los minutos.');d.minutos=n}
   }
-  if(m==='notificacion'){d.mensaje=$('mensaje').value.trim();d.categoria=$('categoriaAviso')?.value||'propósitos';d.objetivoId=Number($('objetivoAviso')?.value)||0;if(!d.mensaje)return aviso('Escribe el mensaje.')}
+  if(m==='notificacion'){d.mensaje=$('mensaje').value.trim();d.categoria=$('categoriaAviso')?.value||'propósitos';d.objetivoId=Number($('objetivoAviso')?.value)||0;d.reflexionId=Number($('reflexionAviso')?.value)||0;if(!d.mensaje)return aviso('Escribe el mensaje.')}
   if(cuandoSel==='ahora'){
     $('ok').disabled=true;
     const r=await api('/api/iniciar','POST',d);
@@ -330,6 +341,7 @@ async function enviar(m){
     Object.assign(d,{hora:$('hora').value,fecha:$('fecha').value,diario:$('diario').checked});
     const r=await api('/api/programas','POST',d);
     if(!r.ok)return aviso(r.error||'No se pudo programar.');
+    if(progEditando){await api('/api/programas/'+progEditando,'DELETE');progEditando=0}
     cerrarHoja();toast('Programado');ruta();
   }
 }
@@ -371,41 +383,358 @@ document.addEventListener('click',async e=>{
   else if(a==='ver')location.hash='#/reflexiones/'+id;
   else if(a==='luna'){elegirTema(document.documentElement.dataset.tema==='oscuro'?'claro':'oscuro');ruta()}
   else if(a==='tema'){elegirTema(el.dataset.v);ruta()}
+  else await extra(a,el,id);
 });
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){aplicarTema();ruta()}});
-ruta();
-</script>
+/* ========== Concentración, objetivos y reflexiones ========== */
+const CAT_BASE=['Personal','Disciplina','Filosofía','Objetivos','Aprendizaje','Pensamientos','Gratitud'];
+const PREGUNTAS=['¿Qué quiero conseguir ahora?','¿Qué me está distrayendo de lo importante?','¿Qué aprendí hoy?','¿Qué pequeño paso puedo dar?','¿Estoy utilizando mi tiempo como quiero?'];
+const NAVMAP={concentracion:'inicio',objetivos:'inicio',editor:'reflexiones',recuerdos:'reflexiones'};
 
-<script>
-/* Funciones nuevas: concentración, objetivos y diario enriquecido. */
-const inicioBase=vistas.inicio;
-vistas.inicio=async function(){return (await inicioBase())+`<h2>Concentración y propósito</h2><button class="card" data-extra="concentracion"><div class="t"><b>Iniciar concentración</b><span>Temporizador y objetivo de la sesión</span></div>${ico('chevron',18)}</button><button class="card" data-extra="objetivos"><div class="t"><b>Mis objetivos</b><span>Crear y revisar tus propósitos</span></div>${ico('chevron',18)}</button>`};
-vistas.concentracion=async function(){
- const os=await api('/api/objetivos'),hs=await api('/api/concentraciones');let x=null;try{x=JSON.parse(localStorage.getItem('concentracionActiva')||'null')}catch(e){}
- return `${cab('Concentración')}<p class="sub">Dedica un bloque de tiempo a una sola intención.</p>${x?`<div class="card" style="cursor:default"><div class="t"><b>Sesión en curso</b><span id="relojFocus">Calculando…</span><span>${esc(x.objetivo)}</span></div></div><button class="btn" data-extra="terminarFocus">Finalizar sesión</button>`:`<label class="campo"><span>¿En qué quieres trabajar?</span><input id="focusObjetivo" placeholder="Ej. Avanzar en mi proyecto"></label><label class="campo"><span>Vincular a un objetivo</span><select id="focusObjetivoId"><option value="0">Sin vincular</option>${os.map(o=>`<option value="${o.id}">${esc(o.nombre)}</option>`).join('')}</select></label><label class="campo"><span>Duración</span><select id="focusDuracion"><option value="15">15 minutos</option><option value="25" selected>25 minutos</option><option value="45">45 minutos</option><option value="60">1 hora</option><option value="90">1 h 30 min</option><option value="120">2 horas</option></select></label><button class="btn" data-extra="iniciarFocus">Comenzar sesión</button>`}<h2>Sesiones anteriores</h2>${hs.length?hs.slice(0,30).map(h=>`<div class="card" style="cursor:default"><div class="t"><b>${esc(h.objetivo||'Sesión de concentración')}</b><span>${dur((h.fin||0)-(h.inicio||0))} · ${new Date(h.inicio).toLocaleDateString('es')}</span></div><span class="fin">${esc(h.estado)}</span></div>`).join(''):'<p class="vacio">Todavía no hay sesiones.</p>'}`;
+/* Lecturas rápidas: el puente de Android responde al instante, sin esperar. */
+const getJ=url=>{try{return JSON.parse(Android.api('GET',url,''))}catch(e){return []}};
+const nPal=t=>{t=(t||'').trim();return t?t.split(/[\s  -   　]+/u).length:0};
+const etiquetasDe=x=>Array.isArray(x.etiquetas)?x.etiquetas:[];
+const nombreObjetivo=(os,id)=>{const o=os.find(y=>y.id===id);return o?o.nombre:''};
+const resumen=r=>{const t=(r.titulo||r.texto||'').replace(/\s+/g,' ');return t.length>46?t.slice(0,46)+'…':t};
+const fechaCorta=s=>{const [a,m,d]=String(s||'').split('-').map(Number);return a?new Date(a,m-1,d).toLocaleDateString('es',{day:'numeric',month:'short',year:'numeric'}):''};
+const categoriasTodas=()=>{
+  const extra=getJ('/api/categorias').filter(c=>!CAT_BASE.some(b=>b.toLowerCase()===String(c).toLowerCase()));
+  return CAT_BASE.concat(extra);
 };
-vistas.objetivos=async function(){const os=await api('/api/objetivos');return `${cab('Objetivos')}<p class="sub">Organiza tus propósitos y relaciónalos con tus sesiones.</p><button class="card" data-extra="nuevoObjetivo">${ico('mas')}<div class="t"><b>Crear objetivo</b><span>Nombre, descripción y fecha opcional</span></div></button>${os.length?os.map(o=>`<div class="card" style="cursor:default"><div class="t"><b>${esc(o.nombre)}</b><span>${esc(o.descripcion||'Sin descripción')} · ${esc(o.estado)}${o.fechaObjetivo?' · '+esc(o.fechaObjetivo):''}</span></div><button class="link" data-extra="cambiarObjetivo" data-id="${o.id}" data-estado="${o.estado}">Cambiar estado</button><button class="link" data-extra="borrarObjetivo" data-id="${o.id}">×</button></div>`).join(''):'<p class="vacio">Aún no has creado objetivos.</p>'}`};
-const reflexBase=vistas.reflexiones;
-vistas.reflexiones=async function(id){if(id)return reflexBase(id);const r=await api('/api/reflexiones');return `${cab('Reflexiones')}<p class="sub">Tu diario privado de ideas y pensamientos.</p><button class="card" data-extra="nuevaReflexion">${ico('mas')}<div class="t"><b>Escribir reflexión</b><span>Título, categorías, etiquetas y favoritos</span></div></button><input id="buscarRef" placeholder="Buscar por título o contenido" style="width:100%;padding:12px;border-radius:12px;border:1px solid var(--borde);background:var(--chip);color:var(--tx);margin:4px 0 12px"><div class="sec"><h2>Entradas</h2><a href="#/recuerdos">Recuerdos ${ico('chevron',14)}</a></div>${r.map(x=>`<a class="card rf" data-reflect="${esc(((x.titulo||'')+' '+x.texto).toLowerCase())}" href="#/reflexiones/${x.id}" style="display:block"><div class="f">${diaLargo(x.ts)} · ${esc(x.categoria||'Personal')}</div><div class="p">${esc(x.titulo||x.texto)}</div><div class="n">${x.palabras} palabras ${x.favorita?' · ★ Favorita':''}</div></a>`).join('')||'<p class="vacio">Todavía no has escrito ninguna.</p>'}`};
-vistas.editor=async function(){let draft={};try{draft=JSON.parse(localStorage.getItem('borradorReflexion')||'{}')}catch(e){}const os=await api('/api/objetivos');const preguntas=['¿Qué quiero conseguir ahora?','¿Qué me está distrayendo de lo importante?','¿Qué aprendí hoy?','¿Qué pequeño paso puedo dar?','¿Estoy utilizando mi tiempo como quiero?'];return `${cab('Nueva reflexión')}<label class="campo"><span>Pregunta para reflexionar (opcional)</span><select id="preguntaRef"><option value="">Escribir libremente</option>${preguntas.map(q=>`<option>${q}</option>`).join('')}</select></label><label class="campo"><span>Título (opcional)</span><input id="refTitulo" maxlength="120" value="${esc(draft.titulo||'')}"></label><label class="campo"><span>Escribe tu reflexión</span><textarea id="refTexto" rows="10" placeholder="Escribe lo que estás pensando…">${esc(draft.texto||'')}</textarea></label><p class="nota" id="contadorRef">0 palabras · Borrador guardado automáticamente en este dispositivo</p><label class="campo"><span>Categoría</span><select id="refCategoria">${['Personal','Disciplina','Filosofía','Objetivos','Aprendizaje','Pensamientos','Gratitud'].map(c=>`<option>${c}</option>`).join('')}</select></label><label class="campo"><span>Vincular a un objetivo (opcional)</span><select id="refObjetivo"><option value="0">Sin vincular</option>${os.map(o=>`<option value="${o.id}">${esc(o.nombre)}</option>`).join('')}</select></label><label class="campo"><span>Etiquetas separadas por comas</span><input id="refEtiquetas" placeholder="lectura, ideas, proyecto"></label><label class="check"><input id="refFavorita" type="checkbox">Marcar como favorita</label><button class="btn" data-extra="guardarRef">Guardar reflexión</button>`};
-vistas.recuerdos=async function(){const a=await api('/api/reflexiones'),old=a.filter(x=>Date.now()-x.ts>7*86400000).slice(0,12);return `${cab('Recuerdos')}<p class="sub">Reflexiones de hace más de una semana.</p>${old.map(x=>`<a class="card rf" href="#/reflexiones/${x.id}" style="display:block"><div class="f">${diaLargo(x.ts)}</div><div class="p">${esc(x.titulo||x.texto)}</div><div class="n">${Math.floor((Date.now()-x.ts)/86400000)} días atrás</div></a>`).join('')||'<p class="vacio">Todavía no hay recuerdos disponibles.</p>'}`};
-let focusInterval=null;
-function pintarFocus(){let x=null;try{x=JSON.parse(localStorage.getItem('concentracionActiva')||'null')}catch(e){}const el=$('relojFocus');if(!x||!el)return;const ms=Math.max(0,x.fin-Date.now()),m=Math.floor(ms/60000),ss=Math.floor(ms%60000/1000);el.textContent=`${z(m)}:${z(ss)} restantes`;if(ms===0)cerrarFocus('completada')}
-async function cerrarFocus(estado){let x=null;try{x=JSON.parse(localStorage.getItem('concentracionActiva')||'null')}catch(e){}if(!x)return;localStorage.removeItem('concentracionActiva');if(focusInterval)clearInterval(focusInterval);const fin=Date.now();await api('/api/concentraciones','POST',{...x,fin,estado});if(estado==='completada'&&confirm('Sesión terminada. ¿Quieres escribir una reflexión?'))location.hash='#/editor';else{toast('Sesión registrada');location.hash='#/concentracion'}}
-function iniciarReloj(){if(focusInterval)clearInterval(focusInterval);pintarFocus();focusInterval=setInterval(pintarFocus,1000)}
-addEventListener('hashchange',()=>{if(location.hash==='#/concentracion'&&localStorage.getItem('concentracionActiva'))setTimeout(iniciarReloj,100)});
-document.addEventListener('click',async e=>{const el=e.target.closest('[data-extra]');if(!el)return;const a=el.dataset.extra,id=el.dataset.id;
- if(a==='concentracion'||a==='objetivos')location.hash='#/'+a;
- else if(a==='iniciarFocus'){const objetivo=$('focusObjetivo').value.trim();if(!objetivo)return toast('Escribe el propósito de la sesión.');const duracion=Number($('focusDuracion').value),x={inicio:Date.now(),fin:Date.now()+duracion*60000,duracion,objetivo,objetivoId:Number($('focusObjetivoId').value)||0};localStorage.setItem('concentracionActiva',JSON.stringify(x));ruta();setTimeout(iniciarReloj,100)}
- else if(a==='terminarFocus')cerrarFocus('completada');
- else if(a==='nuevoObjetivo'){const nombre=prompt('Nombre del objetivo:');if(!nombre||!nombre.trim())return;const descripcion=prompt('Descripción (opcional):')||'',fechaObjetivo=prompt('Fecha objetivo YYYY-MM-DD (opcional):')||'';const r=await api('/api/objetivos','POST',{nombre,descripcion,fechaObjetivo,estado:'activo'});if(r.ok){toast('Objetivo creado');ruta()}else toast(r.error||'Error')}
- else if(a==='cambiarObjetivo'){const os=await api('/api/objetivos'),o=os.find(x=>String(x.id)===id);if(o){o.estado=o.estado==='activo'?'pausado':o.estado==='pausado'?'completado':'activo';await api('/api/objetivos','POST',o);ruta()}}
- else if(a==='borrarObjetivo'){if(confirm('¿Eliminar este objetivo?')){await api('/api/objetivos/'+id,'DELETE');ruta()}}
- else if(a==='nuevaReflexion')location.hash='#/editor';
- else if(a==='guardarRef'){const texto=$('refTexto').value.trim();if(!texto)return toast('Escribe una reflexión.');const etiquetas=$('refEtiquetas').value.split(',').map(x=>x.trim()).filter(Boolean);const r=await api('/api/reflexiones','POST',{texto,titulo:$('refTitulo').value.trim(),categoria:$('refCategoria').value,etiquetas,favorita:$('refFavorita').checked,objetivoId:Number($('refObjetivo').value)||0});if(r.ok){localStorage.removeItem('borradorReflexion');toast('Reflexión guardada');location.hash='#/reflexiones'}else toast(r.error||'No se pudo guardar')}
+const atrasA=(ruta,txt)=>`<a class="atras" href="#/${ruta}">${ico('chevron',16).replace('<svg','<svg style="transform:rotate(180deg)"')}${txt}</a>`;
+
+/* ---------- Inicio: accesos nuevos ---------- */
+function seccionFoco(){
+  const f=getJ('/api/foco');
+  return `<h2>Concentración y propósito</h2>
+    <button class="card" data-a="ir" data-ruta="concentracion">${ico('concentracion')}<div class="t"><b>Concentración</b><span>${f&&f.activa?'Sesión en curso: '+esc(f.objetivo):'Temporizador con propósito y aviso al terminar'}</span></div>${ico('chevron',18)}</button>
+    <button class="card" data-a="ir" data-ruta="objetivos">${ico('objetivo')}<div class="t"><b>Mis objetivos</b><span>Crea y revisa tus propósitos</span></div>${ico('chevron',18)}</button>`;
+}
+
+/* ---------- Concentración ---------- */
+let foco=null,focoTimer=null,focoCerrando=false;
+vistas.concentracion=async function(){
+  const os=getJ('/api/objetivos'),hs=getJ('/api/concentraciones');
+  const f=getJ('/api/foco');
+  foco=f&&f.activa?f:null;
+  if(f&&f.terminada)setTimeout(()=>ofrecerReflexion(f.objetivo,f.objetivoId),400);
+  const lista=hs.slice(0,30).map(h=>{
+    const ob=h.objetivoId?nombreObjetivo(os,h.objetivoId):'';
+    return `<div class="card" style="cursor:default"><div class="t"><b>${esc(h.objetivo||'Sesión de concentración')}</b><span>${dur((h.fin||0)-(h.inicio||0))} · ${new Date(h.inicio).toLocaleDateString('es')}${ob?' · '+esc(ob):''}</span></div><span class="fin">${esc(h.estado||'')}</span></div>`;
+  }).join('');
+  const activa=foco?`<div class="card" style="cursor:default"><div class="t"><b class="grande" id="relojFocus">--:--</b><span>${esc(foco.objetivo)}${foco.objetivoId?' · '+esc(nombreObjetivo(os,foco.objetivoId)):''}</span></div></div>
+      ${foco.bloquear?'<p class="nota">El teléfono está bloqueado hasta que termine el tiempo.</p>':'<button class="btn suave" data-a="terminarFocus">Finalizar sesión</button>'}
+      <p class="nota" style="margin-top:12px">Recibirás una notificación al terminar, aunque cierres la app.</p>`
+    :`<label class="campo"><span>¿En qué quieres trabajar?</span><input type="text" id="focusObjetivo" maxlength="120" placeholder="Ej. Avanzar en mi proyecto"></label>
+      <label class="campo"><span>Vincular a un objetivo</span><select id="focusObjetivoId"><option value="0">Sin vincular</option>${os.filter(o=>o.estado!=='completado').map(o=>`<option value="${o.id}">${esc(o.nombre)}</option>`).join('')}</select></label>
+      <label class="campo"><span>Duración</span><select id="focusDuracion"><option value="15">15 minutos</option><option value="25" selected>25 minutos</option><option value="45">45 minutos</option><option value="60">1 hora</option><option value="90">1 h 30 min</option><option value="120">2 horas</option></select></label>
+      <label class="check"><input type="checkbox" id="focusBloquear">Bloquear el teléfono durante la sesión</label>
+      <p class="nota">Si lo activas, la pantalla se bloquea con tus imágenes y no podrás salir hasta que termine el tiempo. Siempre recibirás un aviso al terminar.</p>
+      <button class="btn" data-a="iniciarFocus">Comenzar sesión</button>`;
+  return `${cab('Concentración')}<p class="sub">Dedica un bloque de tiempo a una sola intención.</p>${activa}
+    <h2>Sesiones anteriores</h2>${lista||'<p class="vacio">Todavía no hay sesiones.</p>'}`;
+};
+function tickFoco(){
+  const el=$('relojFocus');
+  if(!foco||!el){clearInterval(focoTimer);focoTimer=null;return}
+  const ms=Math.max(0,foco.fin-Date.now());
+  const h=Math.floor(ms/3600000),m=Math.floor(ms%3600000/60000),s=Math.floor(ms%60000/1000);
+  el.textContent=(h?h+':':'')+z(m)+':'+z(s);
+  if(ms===0&&!focoCerrando)cerrarFoco();
+}
+function iniciarReloj(){clearInterval(focoTimer);tickFoco();focoTimer=setInterval(tickFoco,1000)}
+async function cerrarFoco(){
+  focoCerrando=true;
+  const info=foco;
+  const r=await api('/api/foco/terminar','POST',{});
+  focoCerrando=false;
+  if(!r.ok){toast(r.error||'No se pudo terminar la sesión');return}
+  foco=null;clearInterval(focoTimer);focoTimer=null;
+  if(r.estado==='completada'&&info)ofrecerReflexion(info.objetivo,info.objetivoId);
+  else{toast('Sesión registrada');ruta()}
+}
+function ofrecerReflexion(objetivo,objetivoId){
+  if(confirm('Sesión terminada. ¿Quieres escribir una reflexión?')){
+    try{localStorage.setItem('borradorReflexion',JSON.stringify({titulo:'Sesión: '+(objetivo||''),texto:'',objetivoId:objetivoId||0,ts:Date.now()}))}catch(e){}
+    api('/api/borrador','DELETE');
+    location.hash='#/editor';
+  }else{toast('Sesión registrada');ruta()}
+}
+function alRenderizar(r){
+  if(r==='concentracion'&&foco)iniciarReloj();
+  else{clearInterval(focoTimer);focoTimer=null}
+}
+
+/* ---------- Objetivos ---------- */
+const ESTADO_OBJ={activo:'Activo',pausado:'Pausado',completado:'Completado'};
+vistas.objetivos=async function(){
+  const os=getJ('/api/objetivos'),hs=getJ('/api/concentraciones');
+  const tarjetas=os.map(o=>{
+    const ses=hs.filter(h=>h.objetivoId===o.id);
+    const ms=ses.reduce((a,h)=>a+Math.max(0,(h.fin||0)-(h.inicio||0)),0);
+    const meta=[ESTADO_OBJ[o.estado]||'Activo',o.fechaObjetivo?'para el '+fechaCorta(o.fechaObjetivo):'',ses.length?`${ses.length} ${ses.length===1?'sesión':'sesiones'} · ${dur(ms)}`:''].filter(Boolean).join(' · ');
+    return `<button class="card" data-a="objetivoForm" data-id="${o.id}">${o.imagen?`<img class="obj-img" src="${mediaUrl(o.imagen)}" alt="" onerror="this.remove()">`:ico('objetivo')}<div class="t"><b>${esc(o.nombre)}</b><span>${esc(o.descripcion||'Sin descripción')}</span><span>${esc(meta)}</span></div>${ico('chevron',18)}</button>`;
+  }).join('');
+  return `${cab('Objetivos')}<p class="sub">Organiza tus propósitos y relaciónalos con tus sesiones y reflexiones.</p>
+    <button class="card" data-a="objetivoForm" data-id="">${ico('mas')}<div class="t"><b>Crear objetivo</b><span>Nombre, descripción, fecha e imagen</span></div></button>
+    ${tarjetas||'<p class="vacio">Aún no has creado objetivos.</p>'}`;
+};
+let objImg='';
+function abrirHojaObjetivo(id){
+  const o=id?getJ('/api/objetivos').find(x=>String(x.id)===id):null;
+  const m=getJ('/api/media').filter(n=>!esVideo(n));
+  objImg=o?(o.imagen||''):'';
+  $('hoja').innerHTML=`<div class="vel" data-a="cerrar"></div><div class="cuerpo">
+    <div class="hc"><h3>${o?'Editar objetivo':'Nuevo objetivo'}</h3><button class="link" data-a="cerrar">Cerrar</button></div>
+    <label class="campo"><span>Nombre</span><input type="text" id="objNombre" maxlength="80" value="${esc(o?o.nombre:'')}"></label>
+    <label class="campo"><span>Descripción (opcional)</span><textarea id="objDesc" rows="3">${esc(o?o.descripcion||'':'')}</textarea></label>
+    <div class="dos">
+      <label class="campo"><span>Fecha objetivo</span><input type="date" id="objFecha" value="${esc(o?o.fechaObjetivo||'':'')}"></label>
+      <label class="campo"><span>Estado</span><select id="objEstado">${Object.keys(ESTADO_OBJ).map(e=>`<option value="${e}"${o&&o.estado===e?' selected':''}>${ESTADO_OBJ[e]}</option>`).join('')}</select></label>
+    </div>
+    <div class="campo"><span>Imagen de tu colección (opcional)</span>
+      ${m.length?`<div class="tres" id="objImgs"><button type="button" class="add${objImg?'':' sel'}" data-a="objImg" data-v="">Ninguna</button>${m.map(n=>`<button type="button" class="th${objImg===n?' sel':''}" data-a="objImg" data-v="${esc(n)}">${pieza(n)}</button>`).join('')}</div>`:'<p class="nota">Aún no tienes imágenes en la colección.</p>'}
+    </div>
+    <button class="btn" data-a="guardarObjetivo" data-id="${o?o.id:''}">Guardar</button>
+    ${o?`<button class="link peligro" data-a="borrarObjetivo" data-id="${o.id}">Eliminar objetivo</button>`:''}
+    <p id="av"></p></div>`;
+  $('hoja').classList.add('on');
+}
+async function guardarObjetivo(id){
+  const nombre=$('objNombre').value.trim();
+  if(!nombre)return aviso('Escribe un nombre para el objetivo.');
+  const cuerpo={nombre,descripcion:$('objDesc').value.trim(),fechaObjetivo:$('objFecha').value,estado:$('objEstado').value,imagen:objImg};
+  if(id){const o=getJ('/api/objetivos').find(x=>String(x.id)===id);if(o){cuerpo.id=o.id;cuerpo.creado=o.creado}}
+  const r=await api('/api/objetivos','POST',cuerpo);
+  if(!r.ok)return aviso(r.error||'No se pudo guardar.');
+  cerrarHoja();toast(id?'Objetivo actualizado':'Objetivo creado');ruta();
+}
+
+/* ---------- Reflexiones: lista con filtros ---------- */
+let refFiltro={cat:'',fav:false,q:''},refDatos=[];
+const tarjetaRef=x=>{
+  const et=etiquetasDe(x);
+  return `<a class="card rf" href="#/reflexiones/${x.id}" style="display:block"><div class="f">${diaLargo(x.ts)} · ${esc(x.categoria||'Personal')}</div><div class="p">${esc(x.titulo||x.texto)}</div><div class="n">${x.palabras} palabras${x.favorita?' · ★ Favorita':''}${et.length?' · '+et.map(t=>'#'+esc(t)).join(' '):''}</div></a>`;
+};
+function listaRef(){
+  if(!refDatos.length)return '<p class="vacio">Todavía no has escrito ninguna.</p>';
+  const q=refFiltro.q.trim().toLowerCase();
+  const l=refDatos.filter(x=>(!refFiltro.fav||x.favorita)
+    &&(!refFiltro.cat||(x.categoria||'Personal')===refFiltro.cat)
+    &&(!q||((x.titulo||'')+' '+x.texto+' '+etiquetasDe(x).join(' ')).toLowerCase().includes(q)));
+  return l.length?l.map(tarjetaRef).join(''):'<p class="vacio">Ninguna reflexión coincide con esos filtros.</p>';
+}
+function chipsRef(){
+  const cats=categoriasTodas();
+  const todas=!refFiltro.cat&&!refFiltro.fav;
+  return `<button class="chip${todas?' on':''}" data-a="chipTodas">Todas</button><button class="chip${refFiltro.fav?' on':''}" data-a="chipFav">★ Favoritas</button>`
+    +cats.map(c=>`<button class="chip${refFiltro.cat===c?' on':''}" data-a="chipCat" data-v="${esc(c)}">${esc(c)}</button>`).join('');
+}
+function repintarRef(){
+  const c=$('chipsRef');if(c)c.innerHTML=chipsRef();
+  const l=$('listaRef');if(l)l.innerHTML=listaRef();
+}
+vistas.reflexiones=async function(id){
+  const r=await api('/api/reflexiones');
+  if(id)return detalleReflexion(r,id);
+  refDatos=r.slice().sort((a,b)=>b.ts-a.ts);
+  return `${cab('Reflexiones')}<p class="sub">Tu diario privado de ideas y pensamientos.</p>
+    <button class="card" data-a="nuevaReflexion">${ico('mas')}<div class="t"><b>Escribir reflexión</b><span>Título, categorías, etiquetas y favoritos</span></div></button>
+    <div class="campo" style="margin-bottom:10px"><input type="search" id="buscarRef" placeholder="Buscar por título, texto o etiqueta" value="${esc(refFiltro.q)}"></div>
+    <div class="chips" id="chipsRef">${chipsRef()}</div>
+    <div class="sec"><h2>Entradas</h2><a href="#/recuerdos">Recuerdos ${ico('chevron',14)}</a></div>
+    <div id="listaRef">${listaRef()}</div>`;
+};
+function detalleReflexion(r,id){
+  const x=r.find(y=>String(y.id)===id);
+  if(!x)return atrasA('reflexiones','Reflexiones')+'<p class="vacio">No se encontró esa reflexión.</p>';
+  const obj=x.objetivoId?nombreObjetivo(getJ('/api/objetivos'),x.objetivoId):'';
+  const et=etiquetasDe(x);
+  return `${atrasA('reflexiones','Reflexiones')}
+    ${x.titulo?`<h1 style="font-size:26px">${esc(x.titulo)}</h1>`:''}
+    <p class="fecha">${diaLargo(x.ts)}, ${hora(x.ts)}${x.categoria?' · '+esc(x.categoria):''}${obj?' · '+esc(obj):''}</p>
+    <article class="lectura">${esc(x.texto)}</article>
+    ${et.length?`<p class="meta2">${et.map(t=>'#'+esc(t)).join(' ')}</p>`:''}
+    <p class="meta2">${x.palabras} palabras</p>
+    <div class="fila-btn" style="margin-top:18px"><button class="btn suave" data-a="editarR" data-id="${x.id}">Editar</button><button class="btn suave" data-a="favR" data-id="${x.id}">${x.favorita?'★ Quitar favorita':'☆ Favorita'}</button></div>
+    <button class="link peligro" data-a="borrarR" data-id="${x.id}">Borrar reflexión</button>`;
+}
+
+/* ---------- Editor de reflexiones (nueva o existente) ---------- */
+let ultimoBorrador=null,tBorrador=null;
+function cargarBorrador(){
+  let l={};try{l=JSON.parse(localStorage.getItem('borradorReflexion')||'{}')}catch(e){}
+  const s=getJ('/api/borrador'),sv=Array.isArray(s)?{}:s;
+  return (sv.ts||0)>(l.ts||0)?sv:l;
+}
+vistas.editor=async function(id){
+  const os=getJ('/api/objetivos');
+  let x=null;
+  if(id){
+    x=getJ('/api/reflexiones').find(y=>String(y.id)===id);
+    if(!x)return atrasA('reflexiones','Reflexiones')+'<p class="vacio">No se encontró esa reflexión.</p>';
+  }
+  const v=x?{titulo:x.titulo||'',texto:x.texto,categoria:x.categoria||'Personal',etiquetas:etiquetasDe(x).join(', '),objetivoId:x.objetivoId||0,favorita:!!x.favorita}:cargarBorrador();
+  const cats=categoriasTodas();
+  const cat=v.categoria||'Personal';
+  if(!cats.some(c=>c.toLowerCase()===cat.toLowerCase()))cats.push(cat);
+  return `${atrasA(x?'reflexiones/'+x.id:'reflexiones',x?'Cancelar':'Reflexiones')}<div class="cab"><h1>${x?'Editar reflexión':'Nueva reflexión'}</h1></div>
+    <div id="editorRef">
+    ${x?'':`<label class="campo"><span>Pregunta para reflexionar (opcional)</span><select id="preguntaRef"><option value="">Escribir libremente</option>${PREGUNTAS.map(q=>`<option>${q}</option>`).join('')}</select></label>`}
+    <label class="campo"><span>Título (opcional)</span><input type="text" id="refTitulo" maxlength="120" value="${esc(v.titulo||'')}"></label>
+    <label class="campo"><span>Tu reflexión</span><textarea id="refTexto" rows="10" ${x?'data-edit="1"':''} placeholder="Escribe lo que estás pensando…">${esc(v.texto||'')}</textarea></label>
+    <p class="nota" id="contadorRef">${nPal(v.texto)} palabras${x?'':' · <span id="estadoBorrador">El borrador se guarda solo</span>'}</p>
+    <div class="campo"><span>Categoría</span>
+      <select id="refCategoria">${cats.map(c=>`<option${c.toLowerCase()===cat.toLowerCase()?' selected':''}>${esc(c)}</option>`).join('')}</select>
+      <button type="button" class="link" data-a="catToggle" style="text-align:left;padding-left:0">+ Nueva categoría</button>
+      <div class="fila-btn" id="catNuevaFila" hidden><input type="text" id="catNuevaEd" maxlength="30" placeholder="Nombre de la categoría"><button type="button" class="btn suave mini" data-a="catCrear">Añadir</button></div>
+    </div>
+    <label class="campo"><span>Vincular a un objetivo (opcional)</span><select id="refObjetivo"><option value="0">Sin vincular</option>${os.map(o=>`<option value="${o.id}"${o.id===v.objetivoId?' selected':''}>${esc(o.nombre)}</option>`).join('')}</select></label>
+    <label class="campo"><span>Etiquetas separadas por comas</span><input type="text" id="refEtiquetas" placeholder="lectura, ideas, proyecto" value="${esc(v.etiquetas||'')}"></label>
+    <label class="check"><input id="refFavorita" type="checkbox"${v.favorita?' checked':''}>Marcar como favorita</label>
+    <button class="btn" data-a="guardarRef" data-id="${x?x.id:''}">${x?'Guardar cambios':'Guardar reflexión'}</button>
+    </div>`;
+};
+function datosBorrador(){
+  return {titulo:$('refTitulo').value,texto:$('refTexto').value,categoria:$('refCategoria').value,etiquetas:$('refEtiquetas').value,
+    objetivoId:Number($('refObjetivo').value)||0,favorita:$('refFavorita').checked,ts:Date.now()};
+}
+function alEscribir(){
+  const t=$('refTexto');if(!t)return;
+  const c=$('contadorRef');
+  if(c){const e=$('estadoBorrador');c.firstChild.textContent=nPal(t.value)+' palabras'+(e?' · ':'')}
+  if(t.dataset.edit)return;
+  ultimoBorrador=datosBorrador();
+  try{localStorage.setItem('borradorReflexion',JSON.stringify(ultimoBorrador))}catch(e){}
+  clearTimeout(tBorrador);tBorrador=setTimeout(enviarBorrador,2500);
+}
+async function enviarBorrador(){
+  const d=ultimoBorrador;if(!d)return;
+  const vacio=!d.texto.trim()&&!d.titulo.trim();
+  const r=vacio?await api('/api/borrador','DELETE'):await api('/api/borrador','POST',d);
+  const e=$('estadoBorrador');
+  if(e)e.textContent=r.ok?(vacio?'El borrador se guarda solo':'Borrador guardado a las '+hora(d.ts)):'No se pudo guardar el borrador';
+}
+function descartarBorrador(){
+  clearTimeout(tBorrador);ultimoBorrador=null;
+  try{localStorage.removeItem('borradorReflexion')}catch(e){}
+  return api('/api/borrador','DELETE');
+}
+async function guardarRef(id){
+  const texto=$('refTexto').value.trim();
+  if(!texto)return toast('Escribe una reflexión.');
+  const cuerpo={texto,titulo:$('refTitulo').value.trim(),categoria:$('refCategoria').value,
+    etiquetas:$('refEtiquetas').value.split(',').map(t=>t.trim().replace(/^#/,'')).filter(Boolean),
+    favorita:$('refFavorita').checked,objetivoId:Number($('refObjetivo').value)||0};
+  const r=id?await api('/api/reflexiones/'+id,'PUT',cuerpo):await api('/api/reflexiones','POST',cuerpo);
+  if(!r.ok)return toast(r.error||'No se pudo guardar');
+  if(!id)await descartarBorrador();
+  toast(id?'Cambios guardados':'Reflexión guardada');
+  location.hash=id?'#/reflexiones/'+id:'#/reflexiones';
+}
+async function crearCategoria(nombre){
+  if(!categoriasTodas().some(c=>c.toLowerCase()===nombre.toLowerCase()))await api('/api/categorias','POST',{nombre});
+}
+
+/* ---------- Recuerdos ---------- */
+vistas.recuerdos=async function(){
+  const a=(await api('/api/reflexiones')).filter(x=>Date.now()-x.ts>7*86400000).sort((p,q)=>q.ts-p.ts);
+  return `${cab('Recuerdos')}<p class="sub">Reflexiones de hace más de una semana.</p>
+    ${a.map(x=>tarjetaRef(x).replace('</div></a>',`</div><div class="n">${Math.floor((Date.now()-x.ts)/86400000)} días atrás</div></a>`)).join('')||'<p class="vacio">Todavía no hay recuerdos disponibles.</p>'}`;
+};
+
+/* ---------- Ajustes: categorías propias ---------- */
+function seccionCategorias(){
+  const propias=getJ('/api/categorias').filter(c=>!CAT_BASE.some(b=>b.toLowerCase()===String(c).toLowerCase()));
+  return `<h2>Categorías de reflexión</h2><p class="nota">Las iniciales no se pueden quitar. Aquí puedes añadir o quitar las tuyas.</p>
+    ${propias.map(c=>`<div class="card" style="cursor:default"><div class="t"><b>${esc(c)}</b></div><button class="link" data-a="borrarCat" data-id="${esc(c)}">Quitar</button></div>`).join('')||'<p class="vacio">Aún no tienes categorías propias.</p>'}
+    <div class="fila-btn" style="margin-bottom:6px"><input type="text" id="catNueva" maxlength="30" placeholder="Nueva categoría"><button type="button" class="btn suave mini" data-a="agregarCat">Añadir</button></div>`;
+}
+
+/* ---------- Recordatorios: campos y edición ---------- */
+function camposNotif(){
+  const os=getJ('/api/objetivos'),rs=getJ('/api/reflexiones').slice().sort((a,b)=>b.ts-a.ts).slice(0,40);
+  const cats=['disciplina','propósitos','lectura','concentración','motivación'];
+  return `<label class="campo"><span>Mensaje</span><textarea id="mensaje" rows="3" placeholder="Escribe lo que quieres ver en la notificación"></textarea></label>
+    <label class="campo"><span>Categoría</span><select id="categoriaAviso">${cats.map(c=>`<option>${c}</option>`).join('')}</select></label>
+    <label class="campo"><span>Objetivo vinculado (opcional)</span><select id="objetivoAviso"><option value="0">Sin vincular</option>${os.map(o=>`<option value="${o.id}">${esc(o.nombre)}</option>`).join('')}</select></label>
+    <label class="campo"><span>Reflexión asociada (opcional)</span><select id="reflexionAviso"><option value="0">Ninguna</option>${rs.map(r=>`<option value="${r.id}">${esc(resumen(r))}</option>`).join('')}</select></label>`;
+}
+function prefillProg(p){
+  const clic=(a,v)=>{const b=document.querySelector(`#hoja [data-a="${a}"][data-v="${v}"]`);if(b)b.click()};
+  clic('cuando','prog');
+  if(p.modo==='tiempo'){clic('tipoT',p.hasta?'hasta':'min');if(p.hasta)$('hasta').value=p.hasta;else $('minutos').value=p.minutos||15}
+  if((p.modo||'reflexion')==='reflexion')$('pal').value=p.palabras||50;
+  if(p.modo==='notificacion'){
+    $('mensaje').value=p.mensaje||'';
+    [['categoriaAviso',p.categoria],['objetivoAviso',p.objetivoId],['reflexionAviso',p.reflexionId]].forEach(([i,v])=>{const e=$(i);if(e&&v!=null)e.value=String(v)});
+  }
+  $('hora').value=p.hora||'20:00';
+  if(p.fecha)$('fecha').value=p.fecha;
+  $('diario').checked=!!p.diario;
+}
+
+/* ---------- Acciones nuevas ---------- */
+async function extra(a,el,id){
+  switch(a){
+    case 'ir':location.hash='#/'+el.dataset.ruta;break;
+    case 'iniciarFocus':{
+      const objetivo=$('focusObjetivo').value.trim();
+      if(!objetivo)return toast('Escribe el propósito de la sesión.');
+      const bloquear=$('focusBloquear').checked;
+      if(bloquear&&!confirm('El teléfono se bloqueará hasta que termine la sesión y no podrás salir antes. ¿Continuar?'))return;
+      const r=await api('/api/foco/iniciar','POST',{objetivo,objetivoId:Number($('focusObjetivoId').value)||0,duracion:Number($('focusDuracion').value)||25,bloquear});
+      if(!r.ok)return toast(r.error||'No se pudo iniciar la sesión');
+      ruta();break}
+    case 'terminarFocus':await cerrarFoco();break;
+    case 'objetivoForm':abrirHojaObjetivo(id);break;
+    case 'objImg':
+      objImg=el.dataset.v;
+      document.querySelectorAll('#objImgs [data-a="objImg"]').forEach(b=>b.classList.toggle('sel',b===el));break;
+    case 'guardarObjetivo':await guardarObjetivo(id);break;
+    case 'borrarObjetivo':
+      if(confirm('¿Eliminar este objetivo? Las sesiones y reflexiones ya guardadas se conservan.')){
+        await api('/api/objetivos/'+id,'DELETE');cerrarHoja();ruta();
+      }break;
+    case 'nuevaReflexion':location.hash='#/editor';break;
+    case 'editarR':location.hash='#/editor/'+id;break;
+    case 'favR':{
+      const x=getJ('/api/reflexiones').find(y=>String(y.id)===id);
+      if(x){await api('/api/reflexiones/'+id,'PUT',{favorita:!x.favorita});ruta()}break}
+    case 'chipTodas':refFiltro.cat='';refFiltro.fav=false;repintarRef();break;
+    case 'chipFav':refFiltro.fav=!refFiltro.fav;repintarRef();break;
+    case 'chipCat':refFiltro.cat=refFiltro.cat===el.dataset.v?'':el.dataset.v;repintarRef();break;
+    case 'catToggle':{const f=$('catNuevaFila');f.hidden=!f.hidden;if(!f.hidden)$('catNuevaEd').focus();break}
+    case 'catCrear':{
+      const n=$('catNuevaEd').value.trim();if(!n)return;
+      await crearCategoria(n);
+      const sel=$('refCategoria');
+      let op=[...sel.options].find(o=>o.value.toLowerCase()===n.toLowerCase());
+      if(!op){op=new Option(n,n);sel.add(op)}
+      sel.value=op.value;$('catNuevaFila').hidden=true;$('catNuevaEd').value='';alEscribir();break}
+    case 'guardarRef':await guardarRef(id);break;
+    case 'agregarCat':{
+      const n=$('catNueva').value.trim();if(!n)return;
+      if(categoriasTodas().some(c=>c.toLowerCase()===n.toLowerCase()))return toast('Esa categoría ya existe.');
+      await api('/api/categorias','POST',{nombre:n});ruta();break}
+    case 'borrarCat':await api('/api/categorias/'+encodeURIComponent(id),'DELETE');ruta();break;
+    case 'editarProg':{
+      const p=getJ('/api/programas').find(x=>String(x.id)===id);
+      if(p)abrirHoja(p.modo||'reflexion',p);break}
+  }
+}
+document.addEventListener('input',e=>{
+  if(e.target.id==='buscarRef'){refFiltro.q=e.target.value;const l=$('listaRef');if(l)l.innerHTML=listaRef()}
+  else if(e.target.closest&&e.target.closest('#editorRef'))alEscribir();
 });
-document.addEventListener('input',e=>{if(e.target.id==='buscarRef'){const q=e.target.value.toLowerCase();document.querySelectorAll('[data-reflect]').forEach(x=>x.hidden=!x.dataset.reflect.includes(q))}if(e.target.id==='preguntaRef'&&e.target.value){const t=$('refTexto');if(t){t.value+=(t.value?'\n\n':'')+e.target.value+'\n';t.focus();}}if(e.target.id==='refTexto'||e.target.id==='refTitulo'){const d={texto:$('refTexto')?.value||'',titulo:$('refTitulo')?.value||''};localStorage.setItem('borradorReflexion',JSON.stringify(d));const t=d.texto.trim(),n=t?t.split(/[\s\u00a0\u2000-\u200a\u202f\u205f\u3000]+/u).filter(Boolean).length:0;const c=$('contadorRef');if(c)c.textContent=n+' palabras · Borrador guardado automáticamente'}});
-setTimeout(()=>{if(location.hash==='#/concentracion'&&localStorage.getItem('concentracionActiva'))iniciarReloj();},150);
+document.addEventListener('change',e=>{
+  if(e.target.id==='preguntaRef'&&e.target.value){
+    const t=$('refTexto');t.value+=(t.value?'\n\n':'')+e.target.value+'\n';t.focus();e.target.value='';
+  }
+  if(e.target.closest&&e.target.closest('#editorRef'))alEscribir();
+});
+
 ruta();
 </script>
 </html>

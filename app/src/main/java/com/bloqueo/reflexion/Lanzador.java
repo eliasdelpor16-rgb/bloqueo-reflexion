@@ -30,21 +30,29 @@ final class Lanzador {
 
     /** Muestra un mensaje del usuario como notificación. Devuelve false si no se pudo. */
     static boolean notificar(Context c, String mensaje) {
+        return aviso(c, "Recordatorio", mensaje, "");
+    }
+
+    /** Notificación con título propio; al tocarla se abre la app en la ruta indicada (si es válida). */
+    static boolean aviso(Context c, String titulo, String mensaje, String ruta) {
         try {
             NotificationManager nm = gestor(c);
             if (!nm.areNotificationsEnabled()) return false;
             canales(c);
-            PendingIntent abrir = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class),
+            int id = (int) (System.currentTimeMillis() % 100000) + 10;
+            Intent destino = new Intent(c, MainActivity.class);
+            if (ruta != null && !ruta.isEmpty()) destino.putExtra("ruta", ruta);
+            PendingIntent abrir = PendingIntent.getActivity(c, id, destino,
                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             Notification n = new Notification.Builder(c, CANAL_MENSAJES)
                     .setSmallIcon(R.drawable.ic_stat)
-                    .setContentTitle("Recordatorio")
+                    .setContentTitle(titulo)
                     .setContentText(mensaje)
                     .setStyle(new Notification.BigTextStyle().bigText(mensaje))
                     .setAutoCancel(true)
                     .setContentIntent(abrir)
                     .build();
-            nm.notify((int) (System.currentTimeMillis() % 100000) + 10, n);
+            nm.notify(id, n);
             return true;
         } catch (Exception e) {
             return false;

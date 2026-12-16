@@ -58,16 +58,22 @@ Se añadieron estas primeras funciones del documento `Nuevas funcionalidades · 
 - **Recordatorios:** se añadió categoría y campo opcional para asociar un ID de objetivo a una programación de notificación. Las categorías iniciales son disciplina, propósitos, lectura, concentración y motivación.
 - **Datos:** el JSON incorpora colecciones `objetivos`, `concentraciones` y `categorias`; la importación sigue aceptando respaldos anteriores que no tengan esas colecciones.
 
-### Limitaciones de esta primera implementación
+### Qué hace ahora cada función
 
-- El temporizador de concentración todavía **no activa automáticamente el bloqueo de Android** durante la sesión. El temporizador se actualiza cuando la interfaz está activa y recalcula el tiempo al volver, pero no muestra por ahora una notificación del fin si la app queda en segundo plano.
-- La imagen de Colección aún no se puede asociar a un objetivo desde su editor.
-- El borrador de reflexión se guarda localmente en el WebView; el guardado definitivo en `data.json` ocurre al pulsar Guardar. No se ha implementado sincronización automática en servidor cada pocos segundos.
-- Las categorías de reflexión iniciales están disponibles, pero la gestión completa de categorías personalizadas, filtros combinados y edición de entradas existentes queda pendiente.
-- Los recordatorios conservan categoría e ID de objetivo, pero aún no tienen un editor completo de programación ni un selector visual de reflexión asociada.
+- **Concentración:** la sesión se guarda en `data.json` y una alarma del sistema avisa con una notificación al terminar, aunque cierres la app o el teléfono esté bloqueado. Opcionalmente puede bloquear el teléfono durante la sesión (reutiliza el bloqueo por tiempo: no se puede salir antes). Al terminar se ofrece escribir una reflexión ya vinculada al objetivo. Las sesiones aparecen en el Historial.
+- **Objetivos:** se crean y editan en una hoja con nombre, descripción, fecha, estado e **imagen de tu colección**. Cada tarjeta muestra cuántas sesiones y cuánto tiempo llevas.
+- **Reflexiones:** se pueden **editar** después de guardarlas, marcar como favoritas desde el detalle, filtrar por categoría y favoritas (combinables con la búsqueda por título, texto o etiqueta) y crear **categorías propias** (desde el editor o en Ajustes).
+- **Borrador:** el editor guarda el borrador en el teléfono (`data.json`) unos segundos después de dejar de escribir, y también localmente al instante. Se recupera al volver a abrir el editor.
+- **Recordatorios:** se pueden **editar** (botón Editar en Programados). Las notificaciones llevan la categoría como título y permiten elegir un objetivo y una reflexión asociada; al tocar la notificación se abre esa reflexión.
+
+### Pendiente
+
+- La compilación Gradle/Android no se pudo ejecutar en el entorno de desarrollo: compila y prueba en GitHub Actions o Android Studio antes de instalar.
+- La alarma de fin de concentración usa el mismo mecanismo que los bloqueos programados (aparece el icono de alarma en la barra de estado).
 
 ### Validaciones realizadas
 
-- Sintaxis de JavaScript comprobada con Node.js (`node --check`).
+- Sintaxis de JavaScript comprobada con Node.js (`node --check`) y flujo de pantallas probado en un navegador con un puente simulado.
+- `Logica.java` comprobada con `javac` contra un sustituto de `org.json` (solo verifica tipos y sintaxis).
 - XML de `AndroidManifest.xml` comprobado.
 - La compilación Gradle/Android no se pudo ejecutar en este entorno porque no hay Gradle ni Android SDK instalados. Se debe compilar y probar en Android Studio o GitHub Actions antes de instalar en el teléfono.

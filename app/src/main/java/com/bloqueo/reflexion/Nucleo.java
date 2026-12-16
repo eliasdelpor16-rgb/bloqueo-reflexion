@@ -24,6 +24,11 @@ final class Nucleo {
                 }
 
                 @Override
+                public boolean aviso(String titulo, String mensaje, String ruta) {
+                    return Lanzador.aviso(app, titulo, mensaje, ruta);
+                }
+
+                @Override
                 public void reprogramar() {
                     Planificador.reprogramar(app);
                 }

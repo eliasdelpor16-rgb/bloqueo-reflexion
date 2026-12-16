@@ -11,8 +11,8 @@ android {
         minSdk 26
         targetSdk 34
         // el número de versión sube solo con cada compilación de GitHub
-        versionCode 8
-        versionName "1.8" 
+        versionCode (project.findProperty('vc') ?: '1').toString().toInteger()
+        versionName "1." + (project.findProperty('vc') ?: '0')
     }
 
     // La clave privada de publicación se proporciona mediante secretos de CI.

@@ -30,6 +30,7 @@ public class Logica {
     public interface Salida {
         void lanzarBloqueo();
         boolean notificar(String mensaje);
+        boolean aviso(String titulo, String mensaje, String ruta);
         void reprogramar();
     }
 
@@ -41,6 +42,9 @@ public class Logica {
     private final Salida salida;
     private int contador = 0;
     private JSONObject cache;
+
+    /** Identificador reservado de la alarma que avisa del final de una sesión de concentración. */
+    static final long FOCO_ID = 7L;
 
     public Logica(File dir, Salida salida) {
         this.media = new File(dir, "media");
@@ -219,6 +223,34 @@ public class Logica {
         insertar(d, "historial", e, 300);
     }
 
+
+    private void guardarConcentracion(JSONObject d, long objetivoId, String objetivo, int duracion,
+                                      long inicio, long fin, String estado, String nota) throws Exception {
+        JSONObject x = new JSONObject();
+        x.put("id", System.currentTimeMillis());
+        x.put("objetivoId", objetivoId);
+        x.put("objetivo", objetivo);
+        x.put("duracion", Math.max(1, Math.min(720, duracion)));
+        x.put("inicio", inicio);
+        x.put("fin", fin);
+        x.put("nota", nota);
+        x.put("estado", estado);
+        insertar(d, "concentraciones", x, 2000);
+        registrar(d, "concentracion", inicio, fin, estado, new JSONObject()
+                .put("objetivo", objetivo).put("duracion", x.optInt("duracion")).put("objetivoId", objetivoId));
+    }
+
+    /** Cierra la sesión de concentración en curso (si la hay) y la anota en el historial. */
+    private void cerrarFoco(JSONObject d, String estado, long fin) throws Exception {
+        JSONObject f = d.optJSONObject("foco");
+        if (f == null) return;
+        long inicio = f.optLong("inicio");
+        long cierre = Math.max(inicio, Math.min(fin, f.optLong("fin", fin)));
+        guardarConcentracion(d, f.optLong("objetivoId", 0), f.optString("objetivo", ""),
+                f.optInt("duracion", 25), inicio, cierre, estado, "");
+        d.remove("foco");
+    }
+
     private static JSONArray sin(JSONArray a, String id) throws Exception {
         JSONArray r = new JSONArray();
         for (int i = 0; i < a.length(); i++) {
@@ -282,9 +314,15 @@ public class Logica {
         if (modo.equals("notificacion")) {
             String msg = p.optString("mensaje", "").trim();
             if (msg.isEmpty()) return r.put("ok", false).put("error", "Escribe el mensaje.");
-            boolean ok = salida.notificar(msg);
+            String cat = p.optString("categoria", "").trim();
+            String titulo = cat.isEmpty() ? "Recordatorio" : Character.toUpperCase(cat.charAt(0)) + cat.substring(1);
+            long reflexionId = p.optLong("reflexionId", 0);
+            boolean ok = salida.aviso(titulo, msg, reflexionId > 0 ? "reflexiones/" + reflexionId : "");
             long ahora = System.currentTimeMillis();
-            registrar(d, "notificacion", ahora, ahora, ok ? "completado" : "error", new JSONObject().put("mensaje", msg));
+            JSONObject detalle = new JSONObject().put("mensaje", msg);
+            if (reflexionId > 0) detalle.put("reflexionId", reflexionId);
+            if (p.optLong("objetivoId", 0) > 0) detalle.put("objetivoId", p.optLong("objetivoId"));
+            registrar(d, "notificacion", ahora, ahora, ok ? "completado" : "error", detalle);
             guardar(d);
             if (!ok) return r.put("ok", false).put("error", "No se pudo mostrar la notificación. Revisa el permiso de notificaciones.");
             return r.put("ok", true);
@@ -395,7 +433,17 @@ public class Logica {
             vivos.put(p);
             r.add(new long[]{p.optLong("id"), t});
         }
-        if (vivos.length() != ps.length()) {
+        boolean cambio = vivos.length() != ps.length();
+        JSONObject foco = d.optJSONObject("foco");
+        if (foco != null) {
+            if (foco.optLong("fin") > ahora) {
+                r.add(new long[]{FOCO_ID, foco.optLong("fin")});
+            } else {
+                cerrarFoco(d, "completada", foco.optLong("fin"));
+                cambio = true;
+            }
+        }
+        if (cambio) {
             d.put("programas", vivos);
             guardar(d);
         }
@@ -405,6 +453,16 @@ public class Logica {
     /** Se llama cuando suena la alarma de un programado. */
     public synchronized void disparar(String id) throws Exception {
         JSONObject d = cargar();
+        if (String.valueOf(FOCO_ID).equals(id)) {
+            JSONObject f = d.optJSONObject("foco");
+            if (f == null || f.optLong("fin") > System.currentTimeMillis() + 5000) return; // alarma antigua
+            String objetivo = f.optString("objetivo", "");
+            cerrarFoco(d, "completada", f.optLong("fin"));
+            guardar(d);
+            salida.aviso("Concentración terminada",
+                    objetivo.isEmpty() ? "Tu sesión ha terminado." : "Terminó tu sesión: " + objetivo, "concentracion");
+            return;
+        }
         JSONArray ps = d.getJSONArray("programas");
         JSONObject p = null;
         for (int i = 0; i < ps.length(); i++) {
@@ -474,14 +532,89 @@ public class Logica {
             d.put("objetivos", sin(d.getJSONArray("objetivos"), ruta.substring("/api/objetivos/".length()))); guardar(d); return ok();
         }
         if (ruta.equals("/api/concentraciones")) {
-            JSONArray a=d.getJSONArray("concentraciones");
-            if(metodo.equals("GET")) return a;
-            JSONObject x=new JSONObject(); long ts=System.currentTimeMillis();
-            x.put("id",ts); x.put("objetivoId",b.optLong("objetivoId",0)); x.put("objetivo",b.optString("objetivo",""));
-            x.put("duracion",Math.max(1,Math.min(720,b.optInt("duracion",25)))); x.put("inicio",b.optLong("inicio",ts));
-            x.put("fin",b.optLong("fin",ts)); x.put("nota",b.optString("nota","")); x.put("estado",b.optString("estado","completada"));
-            insertar(d,"concentraciones",x,2000); registrar(d,"concentracion",x.optLong("inicio"),x.optLong("fin"),x.optString("estado"),new JSONObject().put("objetivo",x.optString("objetivo")).put("duracion",x.optInt("duracion")).put("objetivoId",x.optLong("objetivoId")));
-            guardar(d); return ok().put("id",ts);
+            JSONArray a = d.getJSONArray("concentraciones");
+            if (metodo.equals("GET")) return a;
+            long ts = System.currentTimeMillis();
+            guardarConcentracion(d, b.optLong("objetivoId", 0), b.optString("objetivo", ""), b.optInt("duracion", 25),
+                    b.optLong("inicio", ts), b.optLong("fin", ts), b.optString("estado", "completada"), b.optString("nota", ""));
+            guardar(d);
+            return ok();
+        }
+
+        // Sesión de concentración en curso: vive en data.json y una alarma avisa al terminar,
+        // así que sigue funcionando aunque la app esté cerrada.
+        if (ruta.equals("/api/foco")) {
+            JSONObject f = d.optJSONObject("foco");
+            if (f == null) return new JSONObject().put("activa", false);
+            if (f.optLong("fin") <= System.currentTimeMillis()) {
+                cerrarFoco(d, "completada", f.optLong("fin"));
+                guardar(d);
+                salida.reprogramar();
+                return new JSONObject().put("activa", false).put("terminada", true)
+                        .put("objetivo", f.optString("objetivo")).put("objetivoId", f.optLong("objetivoId"));
+            }
+            return new JSONObject(f.toString()).put("activa", true);
+        }
+        if (ruta.equals("/api/foco/iniciar")) {
+            if (d.optJSONObject("foco") != null)
+                return new JSONObject().put("ok", false).put("error", "Ya hay una sesión de concentración en curso.");
+            String objetivo = b.optString("objetivo", "").trim();
+            if (objetivo.isEmpty())
+                return new JSONObject().put("ok", false).put("error", "Escribe el propósito de la sesión.");
+            int duracion = Math.max(1, Math.min(720, b.optInt("duracion", 25)));
+            boolean bloquear = b.optBoolean("bloquear");
+            if (bloquear) {
+                JSONObject r = iniciar(new JSONObject().put("modo", "tiempo").put("minutos", duracion));
+                if (!r.optBoolean("ok")) return r;
+            }
+            long ahora = System.currentTimeMillis();
+            JSONObject f = new JSONObject();
+            f.put("inicio", ahora);
+            f.put("fin", ahora + duracion * 60000L);
+            f.put("duracion", duracion);
+            f.put("objetivo", objetivo);
+            f.put("objetivoId", b.optLong("objetivoId", 0));
+            f.put("bloquear", bloquear);
+            d.put("foco", f);
+            guardar(d);
+            salida.reprogramar();
+            return ok();
+        }
+        if (ruta.equals("/api/foco/terminar")) {
+            JSONObject f = d.optJSONObject("foco");
+            if (f == null) return ok().put("sesion", false);
+            long ahora = System.currentTimeMillis();
+            boolean completa = ahora >= f.optLong("fin") - 1500;
+            if (!completa && f.optBoolean("bloquear"))
+                return new JSONObject().put("ok", false).put("error", "El teléfono sigue bloqueado hasta que termine la sesión.");
+            cerrarFoco(d, completa ? "completada" : "interrumpida", ahora);
+            guardar(d);
+            salida.reprogramar();
+            return ok().put("sesion", true).put("estado", completa ? "completada" : "interrumpida");
+        }
+
+        // Borrador de la reflexión que se está escribiendo (se guarda en el teléfono cada pocos segundos).
+        if (ruta.equals("/api/borrador")) {
+            if (metodo.equals("GET")) {
+                JSONObject x = d.optJSONObject("borrador");
+                return x == null ? new JSONObject() : x;
+            }
+            if (metodo.equals("DELETE")) {
+                if (d.has("borrador")) { d.remove("borrador"); guardar(d); }
+                return ok();
+            }
+            b.put("ts", System.currentTimeMillis());
+            d.put("borrador", b);
+            guardar(d);
+            return ok();
+        }
+        if (ruta.startsWith("/api/categorias/") && metodo.equals("DELETE")) {
+            String n = URLDecoder.decode(ruta.substring("/api/categorias/".length()), "UTF-8");
+            JSONArray a = d.getJSONArray("categorias"), nu = new JSONArray();
+            for (int i = 0; i < a.length(); i++) if (!a.optString(i).equalsIgnoreCase(n)) nu.put(a.optString(i));
+            d.put("categorias", nu);
+            guardar(d);
+            return ok();
         }
         if (ruta.equals("/api/categorias")) {
             JSONArray a=d.getJSONArray("categorias");
