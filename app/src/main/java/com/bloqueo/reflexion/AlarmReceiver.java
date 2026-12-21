@@ -15,5 +15,6 @@ public class AlarmReceiver extends BroadcastReceiver {
             // no hay nada más que hacer
         }
         Planificador.reprogramar(context);
+        VigilanteService.sincronizar(context);
     }
 }

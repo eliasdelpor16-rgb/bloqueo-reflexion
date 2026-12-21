@@ -32,6 +32,11 @@ final class Nucleo {
                 public void reprogramar() {
                     Planificador.reprogramar(app);
                 }
+
+                @Override
+                public void vigilar() {
+                    VigilanteService.sincronizar(app);
+                }
             });
         }
         return instancia;

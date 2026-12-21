@@ -11,6 +11,7 @@ import android.content.Intent;
 final class Lanzador {
     static final String CANAL_MENSAJES = "mensajes";
     static final String CANAL_BLOQUEO = "bloqueo";
+    static final String CANAL_VIGILANTE = "vigilante";
     static final int AVISO_BLOQUEO = 2;
 
     private Lanzador() {
@@ -26,6 +27,9 @@ final class Lanzador {
         NotificationChannel b = new NotificationChannel(CANAL_BLOQUEO, "Bloqueo", NotificationManager.IMPORTANCE_HIGH);
         b.setSound(null, null);
         nm.createNotificationChannel(b);
+        NotificationChannel v = new NotificationChannel(CANAL_VIGILANTE, "Concentración en curso", NotificationManager.IMPORTANCE_LOW);
+        v.setSound(null, null);
+        nm.createNotificationChannel(v);
     }
 
     /** Muestra un mensaje del usuario como notificación. Devuelve false si no se pudo. */
